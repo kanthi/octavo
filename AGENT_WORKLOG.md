@@ -451,3 +451,20 @@
 
 - Version 0.1.1, tagged `v0.1.1`. Fixes since 0.1.0: Chrome PDFs on Ubuntu 24.04+ (no sandbox when AppArmor forbids it), `{{< meta octavo-version >}}` for every book, https:// addresses in the `--setup github` workflow, and portal cards counting chapters added by number.
 - mynotes' workflow installs `octavo@latest`, sees the new version, and rebuilds every book once.
+
+## 2026-11-20 — Release 0.1.2: fixes from a security review
+
+A precautionary review (by another agent) listed 13 findings. Octavo builds books its user trusts, like Quarto or mdBook, so findings that assume a hostile `octavo.yml` were weighed against that; the guide now says so plainly ("Building a book trusts it", in the book settings reference).
+
+- Bug: `output-dir: .` (or `..`, `/`, the home folder, any folder holding the book) made a full build empty the book's own source. `config.Load` now refuses it; absolute folders elsewhere still work.
+- Bug: PDF running headers escaped `\` and `"` wrongly (raw strings in `cssString`), so a title with a quote broke the header CSS.
+- `css` (PDF, EPUB) and `template` (website) must be inside the book folder, like every other file setting.
+- git/rsync: a `versions` ref, `gh-pages` remote/branch or `rsync` target starting with `-` is refused; `--`/`--end-of-options` before operands; a version's worktree is made from the resolved commit.
+- Preview: `ReadHeaderTimeout`, and requests whose Host is not localhost/127.0.0.1/::1 are refused while listening on loopback (DNS rebinding).
+- EPUB/PDF XHTML drops `on*` attributes and `javascript:`/`vbscript:` links, as it already dropped scripts.
+- The offline page of the service worker links to the book's start instead of `javascript:history.back()`.
+- FTP warns when `tls: none` sends the password unencrypted.
+- Workflows (docs.yml and the `--setup github` one): only `contents: read` at the top; `pages: read` for build, `pages: write` + `id-token: write` for publish only. The generated workflow installs the Octavo version that wrote it (`@vX.Y.Z`, `@latest` for dev builds) and quotes branch/folder values that need it.
+- Guide: Cloudflare/command page has token, pinned-tool and `_headers` advice.
+- Not changed, by judgement: commands from `octavo.yml` (by design, documented), Typst `--root /` (all Typst text is escaped and image paths are already checked), symlinks, raw HTML in websites, SHA-pinning actions, freetype (archived, no known advisory; govulncheck is the check).
+- Tests: safety_test.go (output-dir, files outside the book, option-like values), cssString, XHTML script stripping, preview host check.

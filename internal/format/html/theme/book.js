@@ -4,7 +4,8 @@
   var root = html.dataset.root || "";
 
   // Light / dark switch. The choice is remembered in this browser.
-  document.getElementById("theme-toggle").addEventListener("click", function () {
+  var themeToggle = document.getElementById("theme-toggle");
+  if (themeToggle) themeToggle.addEventListener("click", function () {
     var next = html.dataset.theme === "dark" ? "light" : "dark";
     html.dataset.theme = next;
     try { localStorage.setItem("octavo-theme", next); } catch (e) {}
@@ -89,6 +90,12 @@
     var narrow = matchMedia("(max-width: 52rem)");
     var zen = document.getElementById("zen-toggle");
     var sidebar = document.getElementById("sidebar");
+    var menu = document.getElementById("menu-toggle");
+    function setMobileMenu(open) {
+      if (!sidebar) return;
+      sidebar.classList.toggle("open", open);
+      if (menu) menu.setAttribute("aria-expanded", String(open));
+    }
     function apply() {
       ["sidebar", "toc"].forEach(function (key) {
         if (saved[key] === "hidden") html.dataset[key] = "hidden"; else delete html.dataset[key];
@@ -105,18 +112,23 @@
     }
     function toggleZen() {
       if (saved.zen) delete saved.zen; else saved.zen = true;
-      if (sidebar) sidebar.classList.remove("open");
+      setMobileMenu(false);
       store();
     }
     appliers.push(apply);
     apply();
 
-    var menu = document.getElementById("menu-toggle");
-    if (menu && sidebar) menu.addEventListener("click", function () {
-      if (narrow.matches) { sidebar.classList.toggle("open"); return; }
-      if (saved.sidebar === "hidden") delete saved.sidebar; else saved.sidebar = "hidden";
-      store();
-    });
+    if (menu && sidebar) {
+      menu.setAttribute("aria-expanded", "false");
+      menu.addEventListener("click", function () {
+        if (narrow.matches) { setMobileMenu(!sidebar.classList.contains("open")); return; }
+        if (saved.sidebar === "hidden") delete saved.sidebar; else saved.sidebar = "hidden";
+        store();
+      });
+      narrow.addEventListener("change", function (e) {
+        if (!e.matches) setMobileMenu(false);
+      });
+    }
     if (zen) zen.addEventListener("click", toggleZen);
     document.querySelectorAll("#reader-layout [data-panel]").forEach(function (b) {
       b.addEventListener("click", function () {
@@ -176,6 +188,7 @@
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
       if (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
       if (e.key === "z" || e.key === "Z") { toggleZen(); e.preventDefault(); }
+      else if (e.key === "Escape" && sidebar && sidebar.classList.contains("open")) { setMobileMenu(false); if (menu) menu.focus(); e.preventDefault(); }
       else if (e.key === "Escape" && saved.zen) toggleZen();
       else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         // The previous or next chapter, unless the page itself scrolls sideways.
@@ -227,14 +240,16 @@
     var status = document.getElementById("offline-status");
     if (!box || !save) return;
     var key = "octavo-offline@" + scope;
-    function say(text) { status.textContent = text; }
+    function say(text) { if (status) status.textContent = text; }
     try { if (localStorage.getItem(key)) { save.textContent = "Update offline copy"; say("Saved " + localStorage.getItem(key)); } } catch (e) {}
     navigator.serviceWorker.ready.then(function (reg) {
       box.hidden = false;
       save.addEventListener("click", function () {
+        var worker = reg.active || navigator.serviceWorker.controller;
+        if (!worker) return;
         save.disabled = true;
         say("Saving…");
-        (reg.active || navigator.serviceWorker.controller).postMessage({ type: "save-all" });
+        worker.postMessage({ type: "save-all" });
       });
     });
     navigator.serviceWorker.addEventListener("message", function (e) {
@@ -271,6 +286,7 @@
   // Search over search.json, loaded the first time the box is used.
   var input = document.getElementById("search");
   var list = document.getElementById("search-results");
+  if (!input || !list) return;
   var index = null;
 
   function load() {

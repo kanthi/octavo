@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,19 +31,28 @@ func New(node yaml.Node) (publish.Publisher, error) {
 	if err := config.Decode(node, &s); err != nil {
 		return nil, err
 	}
+	// git would read a value starting with "-" as an option.
+	switch {
+	case s.Remote == "" || strings.HasPrefix(s.Remote, "-"):
+		return nil, fmt.Errorf("remote must be a remote name or a repository URL, not %q", s.Remote)
+	case s.Branch == "" || strings.HasPrefix(s.Branch, "-") || strings.ContainsAny(s.Branch, " ~^:?*[\\") || strings.Contains(s.Branch, ".."):
+		return nil, fmt.Errorf("branch %q is not a usable branch name", s.Branch)
+	case strings.ContainsAny(s.CNAME, "\r\n"):
+		return nil, fmt.Errorf("cname %q cannot contain a newline", s.CNAME)
+	}
 	return &publisher{s}, nil
 }
 
 // Publish replaces the branch with one commit that holds the rendered book.
 // The branch is force-pushed, so it keeps no history.
 func (p *publisher) Publish(ctx context.Context, site publish.Site) error {
-	url := p.s.Remote
-	if !strings.ContainsAny(url, ":/") { // a remote name, not a URL or path
-		out, err := git(ctx, site.BookDir, "remote", "get-url", url)
+	remoteURL := p.s.Remote
+	if !strings.ContainsAny(remoteURL, ":/") { // a remote name, not a URL or path
+		out, err := git(ctx, site.BookDir, "remote", "get-url", "--", remoteURL)
 		if err != nil {
-			return fmt.Errorf("no git remote %q for %s; set \"remote\" to a repository URL", url, site.BookDir)
+			return fmt.Errorf("no git remote %q for %s; set \"remote\" to a repository URL", remoteURL, site.BookDir)
 		}
-		url = strings.TrimSpace(out)
+		remoteURL = strings.TrimSpace(out)
 	}
 
 	tmp, err := os.MkdirTemp("", "octavo-gh-pages-")
@@ -73,14 +83,18 @@ func (p *publisher) Publish(ctx context.Context, site publish.Site) error {
 		{"symbolic-ref", "HEAD", "refs/heads/" + p.s.Branch},
 		{"add", "-A"},
 		commit,
-		{"push", "-q", "--force", url, "HEAD:refs/heads/" + p.s.Branch},
+		{"push", "-q", "--force", "--", remoteURL, "HEAD:refs/heads/" + p.s.Branch},
 	}
 	for _, args := range steps {
 		if _, err := git(ctx, tmp, args...); err != nil {
 			return err
 		}
 	}
-	fmt.Fprintf(site.Log, "Pushed to branch %s of %s\n", p.s.Branch, url)
+	display := remoteURL
+	if u, err := url.Parse(remoteURL); err == nil && u.User != nil {
+		display = u.Redacted()
+	}
+	fmt.Fprintf(site.Log, "Pushed to branch %s of %s\n", p.s.Branch, display)
 	return nil
 }
 

@@ -1,6 +1,6 @@
 # To-do
 
-Gaps found on 2026-11-17 by comparing Octavo with Quarto, Pandoc, mdBook and GitBook. Ticked items are done; the rest are waiting for a decision or their turn. Updated 2026-11-18.
+Gaps found on 2026-11-17 by comparing Octavo with Quarto, Pandoc, mdBook and GitBook. Ticked items are done; the rest are waiting for a decision or their turn. Updated 2026-11-25.
 
 ## Now (2026-11-17)
 
@@ -27,6 +27,13 @@ Gaps found on 2026-11-17 by comparing Octavo with Quarto, Pandoc, mdBook and Git
 
 ### Getting Octavo to people
 - [ ] Ready-made downloads for macOS, Linux and Windows (GoReleaser), and `brew install`
+- [ ] Updates (planned 2026-11-20; a feature, so a minor version such as 0.2.0)
+  - [ ] Update notice: at most once a day, in the background with a ~1.5 s timeout, ask for the newest version (the Go proxy's `@latest` now; GitHub Releases once there are downloads, with their release notes). One line after the command, such as "Octavo 0.1.3 is out (you have 0.1.2). Update: octavo update". A notice, never a question in the middle of `render` or `preview`. Quiet in CI, when output is not a terminal, for `dev` builds, in tests, and with `OCTAVO_NO_UPDATE_CHECK=1`. The guide says what is sent where (each check asks Google's Go proxy, or GitHub) and how to turn it off. The proxy lagged >10 minutes after v0.1.1, which a daily notice can live with.
+  - [ ] `octavo update`, which first learns how Octavo was installed: a channel stamped at build time (`-ldflags -X …Channel=release|homebrew|scoop|go`), else the program's path (`/opt/homebrew/Cellar/…`, the Go bin folder)
+    - `go install` copies: run `go install github.com/kanthi/octavo/cmd/octavo@vX.Y.Z`; warn when the running program is not the one in the Go bin folder, so no second copy is left behind
+    - Homebrew, Scoop, winget, apt/rpm, Nix, Docker: never replace the file; print (or, after asking, run) that tool's upgrade command
+    - Release downloads: replace itself. Download the file for this OS and CPU, check it against `checksums.txt` and a signature (cosign, or a minisign key built into Octavo) and refuse it if either fails, write it beside the program and rename it over (works while running on macOS and Linux; on Windows rename the running `.exe` to `octavo.old` and delete it next run); when the folder is not writable, say so and print the `sudo` command. `creativeprojects/go-selfupdate` covers most of this
+  - [ ] Releases for it (with the GoReleaser item above): binaries for macOS, Linux and Windows on Intel and ARM, `checksums.txt`, signatures, a Homebrew tap and a Scoop bucket updated by GoReleaser. macOS: sign and notarize (Apple Developer ID, $99 a year) so downloads from a browser open without the "unidentified developer" warning
 - [x] A `LICENSE` file: MIT, 2026-11-18
 - [ ] Test on Windows: paths, preview, finding a browser
 - [ ] Decide what of `AGENT_WORKLOG.md` belongs in a public repository
@@ -54,6 +61,7 @@ Gaps found on 2026-11-17 by comparing Octavo with Quarto, Pandoc, mdBook and Git
 - [x] Old addresses of moved chapters forward to the new place (`octavo-pages.txt`, `redirects:`), 2026-11-18
 - [x] Versions side by side, from git refs, with a version menu (`versions:`), 2026-11-18
 - [x] Offline reading: a service worker, and "Save for offline reading", 2026-11-18
+- [ ] Installable PWA for books and the library portal (asked 2026-11-20): `manifest.webmanifest`, app icons (SVG + PNG with `apple-touch-icon` and mobile meta tags for iOS and Android), and a service worker on the portal page so either a single book or the whole library can be installed on mobile and desktop
 - [ ] The whole book on one page (like mdBook's print page): Ctrl+F across the book, quick printing
 - [ ] `llms.txt`, and the whole book as one Markdown file, for AI tools
 - [ ] Tabs in chapters (macOS / Linux / Windows); the PDF and EPUB show every tab in turn
@@ -66,6 +74,7 @@ Gaps found on 2026-11-17 by comparing Octavo with Quarto, Pandoc, mdBook and Git
 - [ ] Search: highlight matches on the page; test speed on a 1000-chapter book
 - [ ] `head-html:` for analytics or comments (giscus)
 - [ ] Portal order: a `books:` list in `octavo-library.yml`; `--skip` for one run
+- [ ] Home page and blog sections for libraries (planned 2026-11-25, Hugo-style): optional `home:` (`home.md` landing page with recent posts and featured books, moving the books portal to `/books/` while keeping `/html/<Book>/` unchanged) and `blog:` (`blog/` posts as flat `.md` files or leaf bundles, front matter for date/tags/summary/draft/slug, tag archive pages, pagination, RSS feed, search, `octavo check` support, and post scaffolding)
 
 ### Output and speed
 - [x] Build a library's books at the same time (`--jobs`): the three test books in every format went from 95 s to 53 s

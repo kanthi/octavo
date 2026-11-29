@@ -13,10 +13,9 @@ on:
     branches: [main]
   workflow_dispatch: # a "Run workflow" button on the Actions tab
 
+# Only reading by default; each job asks for what it needs below.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # One publish at a time; a newer push replaces one that is still waiting.
 concurrency:
@@ -26,6 +25,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read # configure-pages reads the site's address
     steps:
       - uses: actions/checkout@v7
         with:
@@ -34,7 +36,9 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Test
-        run: go test ./...
+        run: |
+          go vet ./...
+          go test -race ./...
       - name: Build Octavo
         run: go build -o octavo ./cmd/octavo
       - name: Install Typst, for the PDF
@@ -56,6 +60,9 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write # to deploy
+      id-token: write # to prove the deploy comes from this workflow
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}

@@ -143,7 +143,7 @@ html[data-zen] main { padding-inline: 4vw; }
 html[data-zen] article { font-size: calc(var(--zen-size) * var(--text-scale)); }
 html[data-zen] article, html[data-zen] .pager { max-width: min(100%, calc(var(--measure) * var(--zen-size))); }
 html[data-zen] .pager { font-size: var(--zen-size); }
-.sidebar, .toc { position: sticky; top: 3.5rem; align-self: start; max-height: calc(100vh - 3.5rem); overflow: auto; padding: 1.5rem 1rem; font: .92rem/1.45 var(--font-ui); }
+.sidebar, .toc { position: sticky; top: 3.5rem; align-self: start; max-height: calc(100vh - 3.5rem); max-height: calc(100dvh - 3.5rem); overflow: auto; overscroll-behavior: contain; padding: 1.5rem 1rem; font: .92rem/1.45 var(--font-ui); }
 .sidebar { border-right: 1px solid var(--border); }
 .sidebar ol, .toc ul { margin: 0; padding: 0; list-style: none; }
 /* One small icon button at the top of the chapter list opens or closes every
@@ -255,9 +255,10 @@ h2:hover .heading-link, h3:hover .heading-link, h4:hover .heading-link, .heading
 }
 @media (max-width: 52rem) {
   .layout { display: block; }
+  html:has(.sidebar.open), html:has(.sidebar.open) body { overflow: hidden; overscroll-behavior: none; }
   html .sidebar.open { display: block; } /* the overlay opens even when the list is hidden on wide screens */
   [data-panel="sidebar"] { display: none; }
-  .sidebar { display: none; position: fixed; inset: 3.5rem 0 0 0; z-index: 9; max-height: none; background: var(--bg); border: 0; }
+  .sidebar { display: none; position: fixed; top: 3.5rem; left: 0; right: 0; height: calc(100vh - 3.5rem); height: calc(100dvh - 3.5rem); z-index: 9; max-height: none; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; padding-bottom: calc(2.5rem + env(safe-area-inset-bottom, 0px)); background: var(--bg); border: 0; }
   .sidebar.open { display: block; }
   main { padding: 1.5rem 1rem 3rem; }
   h1 { font-size: 1.6em; }

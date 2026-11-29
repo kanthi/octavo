@@ -27,6 +27,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -94,8 +95,13 @@ func New(node yaml.Node) (format.Format, error) {
 	if err := config.Decode(node, &s); err != nil {
 		return nil, err
 	}
-	if s.OutputFile != "" && !strings.HasSuffix(s.OutputFile, ".pdf") {
-		s.OutputFile += ".pdf"
+	if s.OutputFile != "" {
+		if strings.ContainsAny(s.OutputFile, `/\`) || s.OutputFile == "." || s.OutputFile == ".." {
+			return nil, fmt.Errorf("output-file %q must be a plain file name, not a path", s.OutputFile)
+		}
+		if !strings.HasSuffix(s.OutputFile, ".pdf") {
+			s.OutputFile += ".pdf"
+		}
 	}
 	if _, ok := fonts.Find(s.Font); !ok && s.Font != "system" {
 		return nil, fmt.Errorf("font must be %s or system, not %q", strings.Join(fonts.Keys(), ", "), s.Font)
@@ -106,7 +112,7 @@ func New(node yaml.Node) (format.Format, error) {
 		return nil, fmt.Errorf("engine must be auto, typst or chrome, not %q", s.Engine)
 	}
 	for name, value := range map[string]string{"paper": s.Paper, "margin": s.Margin, "font-size": s.FontSize} {
-		if strings.ContainsAny(value, ";{}") {
+		if strings.ContainsAny(value, ";{}<>\r\n") {
 			return nil, fmt.Errorf("%s: %q is not a CSS size", name, value)
 		}
 	}
@@ -194,8 +200,20 @@ func FindTypst(setting string) (string, error) {
 
 // cssString writes text as a CSS string, for the running headers.
 func cssString(text string) string {
-	text = strings.NewReplacer(`\\`, `\\\\`, `"`, `\\"`, "\n", " ", "\r", " ").Replace(text)
+	text = strings.NewReplacer(`\`, `\\`, `"`, `\"`, `<`, `\3c `, "\n", " ", "\r", " ").Replace(text)
 	return `"` + text + `"`
+}
+
+var closingStyle = regexp.MustCompile(`(?i)</style`)
+
+// fileURL turns an absolute file path into a file:// URL, including the
+// leading slash Windows drive paths need (file:///C:/...).
+func fileURL(abs string) string {
+	p := filepath.ToSlash(abs)
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return (&url.URL{Scheme: "file", Path: p}).String()
 }
 
 func (f *Format) Render(b *book.Book, out *format.Output, opts format.Options) error {
@@ -313,12 +331,15 @@ func (f *Format) document(b *book.Book, opts format.Options) ([]byte, error) {
 	}
 	s.WriteString(xhtml.ContentCSS + pdfCSS + xhtml.HighlightCSS(f.s.Highlight))
 	for _, file := range f.s.CSS {
-		data, err := os.ReadFile(filepath.Join(b.Dir, file))
+		if !filepath.IsLocal(filepath.FromSlash(file)) {
+			return nil, fmt.Errorf("css: %s is outside the book folder", file)
+		}
+		data, err := os.ReadFile(filepath.Join(b.Dir, filepath.FromSlash(file)))
 		if err != nil {
 			return nil, fmt.Errorf("css: %w", err)
 		}
-		// A stylesheet cannot contain "</style", so this cannot end the block early by accident.
-		s.WriteString("\n" + strings.ReplaceAll(string(data), "</style", `<\/style`))
+		// A stylesheet cannot contain "</style" (in any letter case), so this cannot end the block early.
+		s.WriteString("\n" + closingStyle.ReplaceAllString(string(data), `<\/style`))
 	}
 	s.WriteString("\n</style>\n</head>\n<body>\n")
 
@@ -397,7 +418,7 @@ func (f *Format) document(b *book.Book, opts format.Options) ([]byte, error) {
 							fmt.Fprintf(opts.Log, "warning: %s: image %s not found, left out of the PDF\n", ch.Path, t.Path)
 							return
 						}
-						xhtml.SetAttr(el, "src", (&url.URL{Scheme: "file", Path: filepath.ToSlash(file)}).String())
+						xhtml.SetAttr(el, "src", fileURL(file))
 					}
 				}
 			})
@@ -442,7 +463,7 @@ func (f *Format) print(tmp, input, output string) error {
 		"--generate-pdf-document-outline", // headings become PDF bookmarks
 		"--print-to-pdf=" + output,
 	}
-	page := (&url.URL{Scheme: "file", Path: filepath.ToSlash(input)}).String()
+	page := fileURL(input)
 	sandbox := os.Geteuid() != 0 // browsers refuse to start as root with their sandbox (containers, CI)
 	for {
 		a := args

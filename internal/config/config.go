@@ -128,7 +128,49 @@ func Load(dir string) (*Config, error) {
 	if err := c.validate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", file, err)
 	}
+	if err := CheckOutputDir(dir, c.OutputDir); err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
 	return &c, nil
+}
+
+// CheckOutputDir refuses an output folder that a full build would wreck:
+// a full render empties it first, so it must not hold the source folder
+// itself (as "." or ".." would), nor be the home folder or a disk's root.
+func CheckOutputDir(rootDir, output string) error {
+	abs, err := filepath.Abs(rootDir)
+	if err != nil {
+		return err
+	}
+	out := output
+	if !filepath.IsAbs(out) {
+		out = filepath.Join(abs, out)
+	}
+	out = filepath.Clean(out)
+	absResolved, outResolved := resolvePath(abs), resolvePath(out)
+	if rel, err := filepath.Rel(outResolved, absResolved); err == nil && filepath.IsLocal(rel) {
+		return fmt.Errorf("output-dir %q contains the source folder, and would be emptied by a build; choose a folder inside it, such as _book", output)
+	}
+	if home, err := os.UserHomeDir(); err == nil && outResolved == resolvePath(filepath.Clean(home)) {
+		return fmt.Errorf("output-dir %q is the home folder, and would be emptied by a build; choose a folder of its own", output)
+	}
+	if outResolved == filepath.VolumeName(outResolved)+string(filepath.Separator) {
+		return fmt.Errorf("output-dir %q is the root of the disk; choose a folder of its own", output)
+	}
+	return nil
+}
+
+// resolvePath follows symlinks for the existing prefix of p, so macOS aliases
+// such as /tmp -> /private/tmp compare equal even before p is created.
+func resolvePath(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	parent := filepath.Dir(p)
+	if parent == p {
+		return p
+	}
+	return filepath.Join(resolvePath(parent), filepath.Base(p))
 }
 
 func (c *Config) validate() error {
@@ -174,6 +216,10 @@ func (c *Config) validateVersions() error {
 			return fmt.Errorf("versions: two versions use the folder %q; give one a \"folder:\" of its own", v.Folder)
 		}
 		folders[v.Folder] = true
+		// git would read a ref starting with "-" as an option.
+		if strings.HasPrefix(v.Ref, "-") {
+			return fmt.Errorf("versions: %q: ref %q cannot start with \"-\"", v.Label, v.Ref)
+		}
 		if v.Ref == "" {
 			current++
 		}

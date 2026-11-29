@@ -30,10 +30,22 @@ func Run(ctx context.Context, watchDir, addr string, log io.Writer, build func(o
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(tmp)
+	var wg sync.WaitGroup
+	watchCtx, stopWatch := context.WithCancel(ctx)
+	defer func() {
+		stopWatch()
+		wg.Wait()
+		os.RemoveAll(tmp)
+	}()
 	dir, err := filepath.Abs(watchDir)
 	if err != nil {
 		return err
+	}
+	skipDir := ""
+	if library.Is(dir) {
+		if l, err := library.Open(dir); err == nil {
+			skipDir = l.PublicDir()
+		}
 	}
 
 	first := true
@@ -78,22 +90,24 @@ func Run(ctx context.Context, watchDir, addr string, log io.Writer, build func(o
 		w.Header().Set("Cache-Control", "no-store")
 		files.ServeHTTP(w, r)
 	})
-	server := &http.Server{Handler: mux}
+	server := &http.Server{Handler: localOnly(listener.Addr(), mux), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
 		server.Close()
 	}()
 
+	wg.Add(1)
 	go func() {
-		last := fingerprint(dir)
+		defer wg.Done()
+		last := fingerprint(dir, skipDir)
 		ticker := time.NewTicker(400 * time.Millisecond)
 		defer ticker.Stop()
 		for {
 			select {
-			case <-ctx.Done():
+			case <-watchCtx.Done():
 				return
 			case <-ticker.C:
-				if now := fingerprint(dir); now != last {
+				if now := fingerprint(dir, skipDir); now != last {
 					last = now
 					if changed := rebuild(); len(changed) > 0 {
 						reload.broadcast(changed)
@@ -114,8 +128,8 @@ func Run(ctx context.Context, watchDir, addr string, log io.Writer, build func(o
 
 // fingerprint changes whenever a source file is added, removed or edited.
 // Folders starting with "." or "_" (such as .git and _book) are skipped, and
-// so is a library's "public" folder.
-func fingerprint(dir string) uint64 {
+// so is skipDir (a library's "public" folder).
+func fingerprint(dir, skipDir string) uint64 {
 	h := fnv.New64a()
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -123,7 +137,7 @@ func fingerprint(dir string) uint64 {
 		}
 		name := d.Name()
 		if d.IsDir() {
-			if p != dir && (strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || isLibraryOutput(p)) {
+			if p != dir && (strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || (skipDir != "" && p == skipDir)) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -134,15 +148,6 @@ func fingerprint(dir string) uint64 {
 		return nil
 	})
 	return h.Sum64()
-}
-
-// isLibraryOutput reports whether p is the public folder of a library.
-func isLibraryOutput(p string) bool {
-	if !library.Is(filepath.Dir(p)) {
-		return false
-	}
-	l, err := library.Load(filepath.Dir(p))
-	return err == nil && l.PublicDir() == p
 }
 
 // hub tells open browser tabs which files changed, over server-sent events.
@@ -193,4 +198,26 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			flusher.Flush()
 		}
 	}
+}
+
+// localOnly turns away requests that name another host when the server
+// listens on this computer only. A web page elsewhere could otherwise point
+// its own domain name at 127.0.0.1 ("DNS rebinding") and read the preview.
+func localOnly(addr net.Addr, next http.Handler) http.Handler {
+	tcp, ok := addr.(*net.TCPAddr)
+	if !ok || !tcp.IP.IsLoopback() {
+		return next // listening for other computers too, by request
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		host = strings.Trim(host, "[]")
+		if ip := net.ParseIP(host); !(strings.EqualFold(host, "localhost") || ip != nil && ip.IsLoopback()) {
+			http.Error(w, "the preview answers only to localhost and 127.0.0.1", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }

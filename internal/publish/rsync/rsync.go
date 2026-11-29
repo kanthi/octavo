@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 
@@ -28,6 +29,9 @@ func New(node yaml.Node) (publish.Publisher, error) {
 	if s.Target == "" {
 		return nil, fmt.Errorf("target is required, for example user@host:/var/www/book")
 	}
+	if strings.HasPrefix(s.Target, "-") { // rsync would read it as an option
+		return nil, fmt.Errorf("target cannot start with \"-\": %q", s.Target)
+	}
 	return &publisher{s}, nil
 }
 
@@ -37,7 +41,7 @@ func (p *publisher) Publish(ctx context.Context, site publish.Site) error {
 		args = append(args, "--delete")
 	}
 	// The trailing separator makes rsync copy the folder's contents.
-	args = append(args, site.Dir+string(filepath.Separator), p.s.Target)
+	args = append(args, "--", site.Dir+string(filepath.Separator), p.s.Target)
 	cmd := exec.CommandContext(ctx, "rsync", args...)
 	cmd.Stdout, cmd.Stderr = site.Log, site.Log
 	if err := cmd.Run(); err != nil {

@@ -40,6 +40,9 @@ func New(node yaml.Node) (publish.Publisher, error) {
 	if s.Host == "" || s.User == "" {
 		return nil, fmt.Errorf("host and user are required")
 	}
+	if s.Port < 1 || s.Port > 65535 {
+		return nil, fmt.Errorf("port must be between 1 and 65535, not %d", s.Port)
+	}
 	switch s.TLS {
 	case "explicit", "implicit", "none":
 	default:
@@ -61,6 +64,9 @@ func (p *publisher) Publish(ctx context.Context, site publish.Site) error {
 		options = append(options, ftp.DialWithExplicitTLS(&tls.Config{ServerName: p.s.Host}))
 	case "implicit":
 		options = append(options, ftp.DialWithTLS(&tls.Config{ServerName: p.s.Host}))
+	}
+	if p.s.TLS == "none" {
+		fmt.Fprintf(site.Log, "warning: tls is none, so the password and files go to %s unencrypted\n", p.s.Host)
 	}
 	conn, err := ftp.Dial(net.JoinHostPort(p.s.Host, strconv.Itoa(p.s.Port)), options...)
 	if err != nil {
@@ -89,6 +95,9 @@ func (p *publisher) Publish(ctx context.Context, site publish.Site) error {
 	count := 0
 	err = filepath.WalkDir(site.Dir, func(local string, d fs.DirEntry, err error) error {
 		if err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 		rel, err := filepath.Rel(site.Dir, local)

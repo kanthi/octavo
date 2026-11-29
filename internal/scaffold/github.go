@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/kanthi/octavo/internal/fsutil"
@@ -69,6 +70,11 @@ func GitHubWorkflow(dir, output string) (*GitHub, error) {
 	if err != nil {
 		return nil, err
 	}
+	for name, val := range map[string]string{"branch": g.Branch, "book folder": bookRel, "output folder": outRel} {
+		if strings.ContainsAny(val, "\r\n") {
+			return nil, fmt.Errorf("%s %q cannot contain a newline", name, val)
+		}
+	}
 	if err := fsutil.WriteFile(g.Workflow, []byte(workflow(g.Branch, bookRel, outRel))); err != nil {
 		return nil, err
 	}
@@ -88,10 +94,16 @@ func gitOut(dir string, args ...string) (string, error) {
 func workflow(branch, book, output string) string {
 	dirFlag := ""
 	if book != "." {
-		dirFlag = " --dir " + book
+		dirFlag = " --dir " + shellQuote(book)
+	}
+	// The workflow installs the Octavo that wrote it, so a new release
+	// cannot change a build unasked; a development build has no release.
+	version, install := "@latest", "the newest Octavo"
+	if v := octavoVersion; v != "" && v != "dev" {
+		version, install = "@v"+v, "Octavo "+v+"; raise the version here to update"
 	}
 	return fmt.Sprintf(`# Builds the book with Octavo and publishes it on GitHub Pages, on every
-# push to %[1]s. Written by "octavo publish --setup github"; edit it freely.
+# push to %[6]s. Written by "octavo publish --setup github"; edit it freely.
 #
 # Once, on GitHub: Settings > Pages > Build and deployment > Source:
 # "GitHub Actions".
@@ -102,10 +114,9 @@ on:
     branches: [%[1]s]
   workflow_dispatch: # a "Run workflow" button on the Actions tab
 
+# Only reading by default; each job asks for what it needs below.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # One publish at a time; a newer push replaces one that is still waiting.
 concurrency:
@@ -115,6 +126,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read # configure-pages reads the site's address
     steps:
       - uses: actions/checkout@v7
         with:
@@ -124,7 +138,8 @@ jobs:
           go-version: stable
           cache: false
       - name: Install Octavo
-        run: go install github.com/kanthi/octavo/cmd/octavo@latest
+        # %[4]s
+        run: go install github.com/kanthi/octavo/cmd/octavo%[5]s
       - name: Install Typst, for fast PDFs
         uses: typst-community/setup-typst@v5
       - id: pages
@@ -144,13 +159,41 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write # to deploy
+      id-token: write # to prove the deploy comes from this workflow
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - id: deploy
         uses: actions/deploy-pages@v5
-`, branch, dirFlag, output)
+`, yamlQuote(branch), dirFlag, yamlQuote(output), install, version, branch)
+}
+
+// octavoVersion is the version of the running Octavo, set by the cli package.
+var octavoVersion = ""
+
+// SetVersion tells the scaffold which Octavo is running.
+func SetVersion(v string) { octavoVersion = v }
+
+// plain matches names that need no quotes, in YAML or in sh.
+var plain = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]*$`)
+
+// shellQuote quotes s for sh, so a folder name with spaces stays one word.
+func shellQuote(s string) string {
+	if plain.MatchString(s) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// yamlQuote writes s as a YAML string, in double quotes when it needs them.
+func yamlQuote(s string) string {
+	if plain.MatchString(s) {
+		return s
+	}
+	return strconv.Quote(s)
 }
 
 // resolve follows symbolic links in p, as git does for the repository's

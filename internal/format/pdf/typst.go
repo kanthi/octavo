@@ -27,6 +27,7 @@ import (
 	"github.com/kanthi/octavo/internal/format"
 	"github.com/kanthi/octavo/internal/format/fonts"
 	"github.com/kanthi/octavo/internal/format/xhtml"
+	"github.com/kanthi/octavo/internal/fsutil"
 	"github.com/kanthi/octavo/internal/markdown"
 )
 
@@ -75,10 +76,9 @@ func (f *Format) renderTypst(b *book.Book, out *format.Output, opts format.Optio
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(f.s.Timeout)*time.Second)
 	defer cancel()
-	// The root is the whole disk, so that the book's images can be named by
-	// their full path.
-	root := filepath.VolumeName(tmp) + string(filepath.Separator)
-	cmd := exec.CommandContext(ctx, typst, "compile", "--root", root, "--font-path", fontDir, input, output)
+	// Keep Typst confined to the temporary build folder; book images are
+	// staged inside tmp/images/ so this also works across drives on Windows.
+	cmd := exec.CommandContext(ctx, typst, "compile", "--root", tmp, "--font-path", fontDir, input, output)
 	var log bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &log, &log
 	if err := cmd.Run(); err != nil {
@@ -115,6 +115,7 @@ func (f *Format) typstDocument(b *book.Book, opts format.Options, dir string) ([
 		columns:  f.codeColumns(),
 		resolver: xhtml.NewResolver(b),
 		labels:   map[string]bool{},
+		staged:   map[string]string{},
 		dir:      dir,
 		log:      opts.Log,
 		book:     b,
@@ -420,8 +421,9 @@ var spaces = regexp.MustCompile(`[ \t\r\n]+`)
 type typConv struct {
 	columns  int // characters of code that fit across the page
 	resolver *xhtml.Resolver
-	labels   map[string]bool // every label in the book
-	placed   map[string]bool // labels already placed
+	labels   map[string]bool   // every label in the book
+	placed   map[string]bool   // labels already placed
+	staged   map[string]string // book-relative image path -> staged path under dir
 	dir      string
 	svgs     int
 	log      interface{ Write([]byte) (int, error) }
@@ -851,7 +853,7 @@ func (c *typConv) figure(n *nethtml.Node) string {
 	return "#octavo-figure([" + strings.Join(images, "\n\n") + "], [" + caption + "])"
 }
 
-var imageWidth = regexp.MustCompile(`width:\s*([0-9.]+)(%|px|em|rem)`)
+var imageWidth = regexp.MustCompile(`width:\s*(\d+(?:\.\d+)?)(%|px|em|rem)`)
 
 // image writes an <img>: as a block when it stands alone, else in the line.
 func (c *typConv) image(img *nethtml.Node, block bool) string {
@@ -863,8 +865,13 @@ func (c *typConv) image(img *nethtml.Node, block bool) string {
 		}
 		return ""
 	}
-	file := filepath.Join(c.book.Dir, filepath.FromSlash(t.Path))
-	if _, err := os.Stat(file); err != nil || !filepath.IsLocal(filepath.FromSlash(t.Path)) {
+	local := filepath.FromSlash(t.Path)
+	file := filepath.Join(c.book.Dir, local)
+	if !filepath.IsLocal(local) {
+		c.warn("image %s is outside the book folder, left out of the PDF", t.Path)
+		return ""
+	}
+	if _, err := os.Stat(file); err != nil {
 		c.warn("image %s not found, left out of the PDF", t.Path)
 		return ""
 	}
@@ -874,24 +881,29 @@ func (c *typConv) image(img *nethtml.Node, block bool) string {
 		c.warn("image %s: Typst cannot show %s files, left out of the PDF", t.Path, filepath.Ext(file))
 		return ""
 	}
-	abs, err := filepath.Abs(file)
-	if err != nil {
-		return ""
+	p, ok := c.staged[t.Path]
+	if !ok {
+		p = "images/" + t.Path
+		if err := fsutil.CopyFile(file, filepath.Join(c.dir, filepath.FromSlash(p))); err != nil {
+			c.warn("image %s: %v", t.Path, err)
+			return ""
+		}
+		c.staged[t.Path] = p
 	}
-	p := filepath.ToSlash(strings.TrimPrefix(abs, filepath.VolumeName(abs)))
 	if !block {
 		return "#box(height: 1.1em, baseline: 20%, image(" + typStr(p) + "));"
 	}
 	width := "auto"
 	if m := imageWidth.FindStringSubmatch(xhtml.Attr(img, "style") + ";width:" + xhtml.Attr(img, "width") + "px"); m != nil {
-		v, _ := strconv.ParseFloat(m[1], 64)
-		switch m[2] {
-		case "%":
-			width = strconv.FormatFloat(min(v, 100), 'f', -1, 64) + "%"
-		case "px":
-			width = strconv.FormatFloat(v*0.75, 'f', -1, 64) + "pt"
-		default:
-			width = m[1] + "em"
+		if v, err := strconv.ParseFloat(m[1], 64); err == nil {
+			switch m[2] {
+			case "%":
+				width = strconv.FormatFloat(min(v, 100), 'f', -1, 64) + "%"
+			case "px":
+				width = strconv.FormatFloat(v*0.75, 'f', -1, 64) + "pt"
+			default:
+				width = strconv.FormatFloat(v, 'f', -1, 64) + "em"
+			}
 		}
 	}
 	return "#octavo-img(" + typStr(p) + ", width: " + width + ")"

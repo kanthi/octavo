@@ -50,11 +50,11 @@ type expander struct {
 	files   []string // every file read, chapter first, relative to the book
 }
 
-func newExpander(bookDir string, cfg *config.Config) *expander {
+func newExpander(bookDir string, cfg *config.Config, created string) *expander {
 	b := cfg.Book
 	return &expander{bookDir: bookDir, vars: cfg.Variables, meta: map[string]string{
 		"title": b.Title, "author": b.Author, "date": b.Date, "description": b.Description,
-		"lang": b.Lang, "site-url": b.SiteURL, "created": b.Created, "octavo-version": OctavoVersion,
+		"lang": b.Lang, "site-url": b.SiteURL, "created": created, "octavo-version": OctavoVersion,
 	}}
 }
 

@@ -20,6 +20,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/kanthi/octavo/internal/book"
 	"github.com/kanthi/octavo/internal/config"
@@ -100,6 +101,10 @@ func versionOptions(all []config.Version, i int, opts format.Options) format.Opt
 	return o
 }
 
+// worktreeMu serializes git worktree add/remove/prune calls so parallel
+// library builds inside the same repository cannot contend on .git/worktrees.
+var worktreeMu sync.Mutex
+
 // checkout returns the book as it is in version v, and a function that
 // removes the temporary checkout.
 func checkout(b *book.Book, v config.Version) (*book.Book, func(), error) {
@@ -110,7 +115,8 @@ func checkout(b *book.Book, v config.Version) (*book.Book, func(), error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("ref %q needs the book to be in a git repository", v.Ref)
 	}
-	if _, err := git(b.Dir, "rev-parse", "--verify", "--quiet", v.Ref+"^{commit}"); err != nil {
+	commit, err := git(b.Dir, "rev-parse", "--verify", "--quiet", "--end-of-options", v.Ref+"^{commit}")
+	if err != nil {
 		return nil, nil, fmt.Errorf("git has no branch, tag or commit %q (fetch it first, or fix \"ref:\")", v.Ref)
 	}
 	rel, err := filepath.Rel(resolve(top), resolve(b.Dir))
@@ -123,11 +129,16 @@ func checkout(b *book.Book, v config.Version) (*book.Book, func(), error) {
 	}
 	tree := filepath.Join(tmp, "tree")
 	done := func() {
+		worktreeMu.Lock()
 		git(top, "worktree", "remove", "--force", tree)
 		os.RemoveAll(tmp)
 		git(top, "worktree", "prune")
+		worktreeMu.Unlock()
 	}
-	if _, err := git(top, "worktree", "add", "--detach", "--quiet", tree, v.Ref); err != nil {
+	worktreeMu.Lock()
+	_, err = git(top, "worktree", "add", "--detach", "--quiet", "--", tree, strings.TrimSpace(commit))
+	worktreeMu.Unlock()
+	if err != nil {
 		done()
 		return nil, nil, err
 	}

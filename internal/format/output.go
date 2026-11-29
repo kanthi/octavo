@@ -58,7 +58,11 @@ func (o *Output) Fresh(rel string, fingerprint uint64) bool {
 
 // Write stores data at rel and records the fingerprint of its inputs.
 func (o *Output) Write(rel string, fingerprint uint64, data []byte) error {
-	if err := fsutil.WriteFile(filepath.Join(o.Dir, filepath.FromSlash(rel)), data); err != nil {
+	local := filepath.FromSlash(rel)
+	if !filepath.IsLocal(local) {
+		return fmt.Errorf("output path %q is outside the output folder", rel)
+	}
+	if err := fsutil.WriteFile(filepath.Join(o.Dir, local), data); err != nil {
 		return err
 	}
 	o.record(rel, fingerprint)
@@ -76,6 +80,10 @@ func (o *Output) WriteData(rel string, data []byte) error {
 
 // Copy copies the file src to rel unless src is unchanged since the last copy.
 func (o *Output) Copy(src, rel string) error {
+	local := filepath.FromSlash(rel)
+	if !filepath.IsLocal(local) {
+		return fmt.Errorf("output path %q is outside the output folder", rel)
+	}
 	info, err := os.Stat(src)
 	if err != nil {
 		return err
@@ -84,7 +92,7 @@ func (o *Output) Copy(src, rel string) error {
 	if o.Fresh(rel, fp) {
 		return nil
 	}
-	if err := fsutil.CopyFile(src, filepath.Join(o.Dir, filepath.FromSlash(rel))); err != nil {
+	if err := fsutil.CopyFile(src, filepath.Join(o.Dir, local)); err != nil {
 		return err
 	}
 	o.record(rel, fp)

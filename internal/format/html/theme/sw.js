@@ -89,7 +89,7 @@ function offlinePage() {
     '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
     '<title>Offline</title><body style="font: 1.05rem/1.6 system-ui, sans-serif; text-align: center; padding: 4rem 1rem">' +
     "<h1 style=\"font-size: 1.4rem\">You are offline</h1><p>This page has not been saved for offline reading yet.</p>" +
-    '<p><a href="javascript:history.back()">Go back</a></p>',
+    '<p><a href="' + self.registration.scope + '">Go to the start of the book</a></p>',
     { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } });
 }
 
@@ -111,12 +111,13 @@ self.addEventListener("message", function (e) {
   e.waitUntil(caches.open(PAGES).then(function (cache) {
     return fetch(SCOPE + "search.json", { cache: "no-cache" }).then(function (r) { return r.json(); }).then(function (pages) {
       var urls = pages.map(function (p) { return SCOPE + p.url; }), done = 0, failed = 0, next = 0;
-      cache.put(SCOPE + "search.json", new Response(JSON.stringify(pages), { headers: { "Content-Type": "application/json" } }));
+      var saveIndex = cache.put(SCOPE + "search.json", new Response(JSON.stringify(pages), { headers: { "Content-Type": "application/json" } }));
       function one(url) {
         return fetch(url, { cache: "no-cache" }).then(function (response) {
           if (!response.ok) throw new Error(response.status);
-          return response.clone().text().then(function (html) {
-            cache.put(url, response);
+          var copy = response.clone();
+          return Promise.all([cache.put(url, response), copy.text()]).then(function (res) {
+            var html = res[1];
             var pictures = [], m, re = /<img[^>]+src="([^"#?]+)/g;
             while ((m = re.exec(html))) {
               var src = new URL(m[1].replace(/&amp;/g, "&"), url).href;
@@ -136,7 +137,7 @@ self.addEventListener("message", function (e) {
         if (next >= urls.length) return Promise.resolve();
         return one(urls[next++]).then(worker);
       }
-      return Promise.all([worker(), worker(), worker(), worker()]).then(function () {
+      return Promise.all([saveIndex, worker(), worker(), worker(), worker()]).then(function () {
         tell({ type: "save-done", total: urls.length, failed: failed });
       });
     });

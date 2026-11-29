@@ -2,6 +2,9 @@
 
 A book's settings are in `octavo.yml`, at the top of the book's folder. Only `title` and `chapters` are required.
 
+> [!IMPORTANT]
+> Building a book trusts it. Its settings can run programs (a PDF `command`, a `browser` or `typst` program, a publish target's `run`), and its chapters can hold raw HTML that goes into the website as written. Build only books whose source you trust, as you would only run the build scripts of code you trust.
+
 ```yaml
 book:
   title: My Book
@@ -39,7 +42,7 @@ publish:
 
 ## output-dir
 
-Where `octavo render` puts the built book, relative to the book's folder. Default: `_book`. It must not be the book's own folder, because each full build empties it.
+Where `octavo render` puts the built book, relative to the book's folder. Default: `_book`. It must not be the book's own folder or a folder that holds it, nor your home folder, because each full build empties it; Octavo refuses such a setting.
 
 ## format
 

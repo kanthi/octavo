@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 
 	chromahtml "github.com/alecthomas/chroma/v2/formatters/html"
 	"github.com/alecthomas/chroma/v2/styles"
@@ -395,9 +396,7 @@ func (f *Format) Render(b *book.Book, out *format.Output, opts format.Options) e
 	}
 
 	if !hasIndex {
-		redirect := fmt.Sprintf("<!doctype html>\n<meta charset=\"utf-8\">\n<meta http-equiv=\"refresh\" content=\"0; url=%s\">\n<a href=\"%[1]s\">Open the book</a>\n",
-			template.HTMLEscapeString(outPath(b.Chapters[0].Path)))
-		if err := out.WriteData("index.html", []byte(redirect)); err != nil {
+		if err := out.WriteData("index.html", RedirectPage(b.Config.Book.Title, outPath(b.Chapters[0].Path))); err != nil {
 			return err
 		}
 	}
@@ -447,9 +446,9 @@ func Sitemap(siteURL string, pages []string) []byte {
 // NotFound is a 404 page. Hosts serve it at any address, so it cannot use
 // relative links: it links to the site's address when known, else to "/".
 func NotFound(title, siteURL string) []byte {
-	home := siteURL
-	if home == "" {
-		home = "/"
+	home := "/"
+	if isURL(siteURL) || strings.HasPrefix(siteURL, "/") {
+		home = siteURL
 	}
 	return []byte(fmt.Sprintf(`<!doctype html>
 <html lang="en">
@@ -480,8 +479,11 @@ func (f *Format) template(bookDir string) (*template.Template, []byte, error) {
 	name := "built-in page template"
 	if f.s.Template != "" {
 		name = f.s.Template
+		if !filepath.IsLocal(filepath.FromSlash(f.s.Template)) {
+			return nil, nil, fmt.Errorf("template: %s is outside the book folder", f.s.Template)
+		}
 		var err error
-		if src, err = os.ReadFile(filepath.Join(bookDir, f.s.Template)); err != nil {
+		if src, err = os.ReadFile(filepath.Join(bookDir, filepath.FromSlash(f.s.Template))); err != nil {
 			return nil, nil, fmt.Errorf("template: %w", err)
 		}
 	}
@@ -518,26 +520,36 @@ func chapterLink(dest string) string {
 	return u.String()
 }
 
-var highlightCache = map[string][]byte{}
+var (
+	highlightMu    sync.RWMutex
+	highlightCache = map[string][]byte{}
+)
 
 // highlightCSS builds the code colours, one set of rules per theme. Each set
 // is scoped to its theme so the light colours never leak into dark mode.
 func highlightCSS(light, dark string) []byte {
-	if css, ok := highlightCache[light+"|"+dark]; ok {
+	key := light + "|" + dark
+	highlightMu.RLock()
+	css, ok := highlightCache[key]
+	highlightMu.RUnlock()
+	if ok {
 		return css
 	}
 	formatter := chromahtml.New(chromahtml.WithClasses(true))
 	var out bytes.Buffer
 	for _, pair := range [][2]string{{"light", light}, {"dark", dark}} {
 		theme, style := pair[0], pair[1]
-		var css bytes.Buffer
-		_ = formatter.WriteCSS(&css, styles.Get(style))
-		for _, line := range strings.Split(css.String(), "\n") {
+		var buf bytes.Buffer
+		_ = formatter.WriteCSS(&buf, styles.Get(style))
+		for _, line := range strings.Split(buf.String(), "\n") {
 			if strings.Contains(line, ".chroma") {
 				out.WriteString(strings.ReplaceAll(line, ".chroma", `[data-theme="`+theme+`"] .chroma`) + "\n")
 			}
 		}
 	}
-	highlightCache[light+"|"+dark] = out.Bytes()
-	return out.Bytes()
+	res := out.Bytes()
+	highlightMu.Lock()
+	highlightCache[key] = res
+	highlightMu.Unlock()
+	return res
 }

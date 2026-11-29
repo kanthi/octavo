@@ -135,6 +135,24 @@ func Partial(names []string) bool {
 	return len(names) > 0 && len(names) < len(registry)
 }
 
+// OutputFile returns the single file name that format kind writes for b,
+// or "" when kind is not a single-file format.
+func OutputFile(b *book.Book, kind string) string {
+	factory, ok := registry[kind]
+	if !ok {
+		return ""
+	}
+	f, err := factory(b.Config.Format[kind])
+	if err != nil {
+		return ""
+	}
+	filer, ok := f.(Filer)
+	if !ok {
+		return ""
+	}
+	return filer.File(b)
+}
+
 // RenderAll renders every format enabled in octavo.yml into out, or the ones
 // named in opts.Formats. A book with no "format:" section gets every format. With a new
 // Output this is a clean, full build. With an Output kept from an earlier

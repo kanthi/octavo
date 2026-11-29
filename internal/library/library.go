@@ -117,6 +117,9 @@ func Open(dir string) (*Library, error) {
 	default:
 		return nil, fmt.Errorf("%s: theme must be light, dark or auto, not %q", file, c.Library.Theme)
 	}
+	if err := config.CheckOutputDir(abs, c.Library.OutputDir); err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
 	l := &Library{Dir: abs, Config: &c, drafts: map[string]bool{}, facts: map[string]bookFacts{}}
 	entries, err := os.ReadDir(l.BooksDir())
 	if err != nil {
@@ -255,9 +258,10 @@ func (l *Library) Build(opts BuildOptions) (Result, error) {
 			}
 		}
 	case !format.Partial(opts.Formats):
-		// The public folder is emptied, so it must not hold the library itself.
-		if rel, err := filepath.Rel(public, l.Dir); err == nil && filepath.IsLocal(rel) {
-			return res, fmt.Errorf("output-dir %s contains the library folder; choose a folder inside it, such as public", public)
+		// The public folder is emptied, so it must not hold the library itself,
+		// the home folder, or the root of the disk.
+		if err := config.CheckOutputDir(l.Dir, public); err != nil {
+			return res, err
 		}
 		if err := fsutil.EmptyDir(public); err != nil {
 			return res, err
@@ -408,14 +412,20 @@ func (l *Library) buildBook(name, public string, opts BuildOptions) ([]string, e
 		if err := os.Remove(target); err != nil && !os.IsNotExist(err) {
 			return nil, err
 		}
-		found, _ := filepath.Glob(filepath.Join(site, versions.Latest(b), "*."+kind))
-		if len(found) == 0 {
+		var src string
+		if file := format.OutputFile(b, kind); file != "" {
+			cand := filepath.Join(site, versions.Latest(b), file)
+			if _, err := os.Stat(cand); err == nil {
+				src = cand
+			}
+		}
+		if src == "" {
 			continue
 		}
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return nil, err
 		}
-		if err := os.Rename(found[0], target); err != nil {
+		if err := os.Rename(src, target); err != nil {
 			return nil, err
 		}
 		extras += " + " + l.rel(target)

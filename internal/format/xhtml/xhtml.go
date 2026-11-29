@@ -135,6 +135,11 @@ func write(w *bytes.Buffer, n *html.Node, visit func(*html.Node)) {
 			if seen[key] || !xmlName.MatchString(a.Key) || key == "xmlns" || strings.HasPrefix(key, "xmlns:") {
 				continue
 			}
+			// Like scripts, event handlers and javascript: links do nothing
+			// in a book file; EPUB readers and checkers object to them.
+			if strings.HasPrefix(strings.ToLower(a.Key), "on") || isScriptURL(a.Val) {
+				continue
+			}
 			seen[key] = true
 			w.WriteString(" " + key + `="` + html.EscapeString(a.Val) + `"`)
 		}
@@ -249,4 +254,15 @@ func Label(ch *book.Chapter, numbered bool) string {
 		return ch.Title
 	}
 	return strconv.Itoa(ch.Number) + ". " + ch.Title
+}
+
+// isScriptURL reports whether a link or source runs a script.
+func isScriptURL(v string) bool {
+	v = strings.ToLower(strings.Map(func(r rune) rune {
+		if r <= ' ' {
+			return -1 // browsers ignore spaces and control characters here
+		}
+		return r
+	}, v))
+	return strings.HasPrefix(v, "javascript:") || strings.HasPrefix(v, "vbscript:")
 }

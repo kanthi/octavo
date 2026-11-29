@@ -50,7 +50,10 @@ type portal struct {
 // this run's build, or, for a book not built in this run, by loading it.
 // ok is false when the book does not load.
 func (l *Library) bookFacts(name string) (f bookFacts, ok bool) {
-	if f, ok := l.facts[name]; ok {
+	l.mu.Lock()
+	f, ok = l.facts[name]
+	l.mu.Unlock()
+	if ok {
 		return f, true
 	}
 	b, err := book.Load(filepath.Join(l.BooksDir(), name))
@@ -58,7 +61,7 @@ func (l *Library) bookFacts(name string) (f bookFacts, ok bool) {
 		return bookFacts{}, false
 	}
 	l.setFacts(name, b)
-	return l.facts[name], true
+	return bookFacts{chapters: len(b.Chapters), updated: b.Updated}, true
 }
 
 // titleFont sets the book titles on the cards.

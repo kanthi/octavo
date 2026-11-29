@@ -21,7 +21,7 @@ From then on, every push to your branch builds the book, or the whole library, a
 The workflow is an ordinary file: edit it freely. Octavo never overwrites it; delete it to write a fresh one.
 
 > [!NOTE]
-> The workflow installs Octavo with `go install github.com/kanthi/octavo/cmd/octavo@latest`, from Octavo's public repository.
+> The workflow installs the Octavo that wrote it, such as `go install github.com/kanthi/octavo/cmd/octavo@v0.1.2`, from Octavo's public repository. A new release does not change your builds until you raise that version in the workflow (or write `@latest` to always take the newest).
 
 ## From your computer, to a branch
 

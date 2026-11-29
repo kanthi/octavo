@@ -31,7 +31,7 @@ import (
 )
 
 // Version is the release name printed by "octavo version".
-var Version = "0.1.1"
+var Version = "0.1.2"
 
 const usage = `Octavo writes books in Markdown and publishes them.
 
@@ -91,6 +91,7 @@ Options:
 // Run executes one command and returns the process exit code.
 func Run(args []string, stdout, stderr io.Writer) int {
 	book.OctavoVersion = Version
+	scaffold.SetVersion(Version)
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
 		fmt.Fprint(stdout, usage)
 		return 0
@@ -118,6 +119,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 }
 
 // parse reads flags that may come before or after positional arguments.
+// Everything after "--" is kept as positional arguments.
 func parse(fs *flag.FlagSet, args []string, stderr io.Writer) ([]string, error) {
 	fs.SetOutput(stderr)
 	var positional []string
@@ -127,6 +129,9 @@ func parse(fs *flag.FlagSet, args []string, stderr io.Writer) ([]string, error) 
 		}
 		if fs.NArg() == 0 {
 			return positional, nil
+		}
+		if n := len(args) - fs.NArg(); n > 0 && args[n-1] == "--" {
+			return append(positional, fs.Args()...), nil
 		}
 		positional = append(positional, fs.Arg(0))
 		args = fs.Args()[1:]
@@ -716,13 +721,17 @@ func cmdGuide(args []string, stdout, stderr io.Writer) error {
 }
 
 func openBrowser(url string) {
+	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":
-		_ = exec.Command("open", url).Start()
+		cmd = exec.Command("open", url)
 	case "windows":
-		_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
 	default:
-		_ = exec.Command("xdg-open", url).Start()
+		cmd = exec.Command("xdg-open", url)
+	}
+	if err := cmd.Start(); err == nil {
+		go cmd.Wait()
 	}
 }
 

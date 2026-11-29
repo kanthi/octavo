@@ -59,8 +59,13 @@ func New(node yaml.Node) (format.Format, error) {
 	if err := config.Decode(node, &s); err != nil {
 		return nil, err
 	}
-	if s.OutputFile != "" && !strings.HasSuffix(s.OutputFile, ".epub") {
-		s.OutputFile += ".epub"
+	if s.OutputFile != "" {
+		if strings.ContainsAny(s.OutputFile, `/\`) || s.OutputFile == "." || s.OutputFile == ".." {
+			return nil, fmt.Errorf("output-file %q must be a plain file name, not a path", s.OutputFile)
+		}
+		if !strings.HasSuffix(s.OutputFile, ".epub") {
+			s.OutputFile += ".epub"
+		}
 	}
 	return &Format{s: s}, nil
 }
@@ -109,8 +114,13 @@ func (f *Format) Render(b *book.Book, out *format.Output, opts format.Options) e
 			return href, href != ""
 		}
 		images[rel] = ""
-		data, err := os.ReadFile(filepath.Join(b.Dir, filepath.FromSlash(rel)))
-		if !filepath.IsLocal(filepath.FromSlash(rel)) || err != nil {
+		local := filepath.FromSlash(rel)
+		if !filepath.IsLocal(local) {
+			fmt.Fprintf(opts.Log, "warning: %s: image %s is outside the book folder, left out of the EPUB\n", usedBy, rel)
+			return "", false
+		}
+		data, err := os.ReadFile(filepath.Join(b.Dir, local))
+		if err != nil {
 			fmt.Fprintf(opts.Log, "warning: %s: image %s not found, left out of the EPUB\n", usedBy, rel)
 			return "", false
 		}
@@ -125,7 +135,10 @@ func (f *Format) Render(b *book.Book, out *format.Output, opts format.Options) e
 	css := epubCSS + "\n/* Code colours */\n" + xhtml.HighlightColors(f.s.Highlight) +
 		"@media (prefers-color-scheme: dark) {\n" + xhtml.HighlightColors(f.s.HighlightDark) + "}\n"
 	for _, file := range f.s.CSS {
-		data, err := os.ReadFile(filepath.Join(b.Dir, file))
+		if !filepath.IsLocal(filepath.FromSlash(file)) {
+			return fmt.Errorf("css: %s is outside the book folder", file)
+		}
+		data, err := os.ReadFile(filepath.Join(b.Dir, filepath.FromSlash(file)))
 		if err != nil {
 			return fmt.Errorf("css: %w", err)
 		}
@@ -282,7 +295,7 @@ func (f *Format) Render(b *book.Book, out *format.Output, opts format.Options) e
 	items[navAt].data = navDocument(info, toc, hasCover, "text/"+chapterFile(0))
 	items = append(items, item{id: "ncx", href: "toc.ncx", mediaType: "application/x-dtbncx+xml", data: ncx(info, bookID, toc)})
 
-	data, err := pack(items, f.opf(info, bookID, items))
+	data, err := pack(items, f.opf(info, bookID, b.Updated, items))
 	if err != nil {
 		return err
 	}
@@ -388,7 +401,7 @@ func identifier(info config.Book) string {
 
 // opf writes the package document: the book's details, every file, and the
 // reading order.
-func (f *Format) opf(info config.Book, bookID string, items []item) []byte {
+func (f *Format) opf(info config.Book, bookID, updated string, items []item) []byte {
 	var s strings.Builder
 	s.WriteString(`<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id" xml:lang="` + esc(info.Lang) + `">
@@ -407,7 +420,11 @@ func (f *Format) opf(info config.Book, bookID string, items []item) []byte {
 	if d, err := time.Parse("2006-01-02", info.Date); err == nil {
 		s.WriteString("<dc:date>" + d.Format("2006-01-02") + "</dc:date>\n")
 	}
-	s.WriteString(`<meta property="dcterms:modified">` + time.Now().UTC().Format("2006-01-02T15:04:05Z") + "</meta>\n")
+	modified := time.Now().UTC().Format("2006-01-02T15:04:05Z")
+	if d, err := time.Parse("2006-01-02", updated); err == nil {
+		modified = d.Format("2006-01-02T00:00:00Z")
+	}
+	s.WriteString(`<meta property="dcterms:modified">` + modified + "</meta>\n")
 	// Accessibility metadata (EPUB Accessibility 1.1). Only what is true of
 	// every book Octavo builds is claimed here.
 	s.WriteString(`<meta property="schema:accessMode">textual</meta>
@@ -464,6 +481,9 @@ func coverSVG(info config.Book) []byte {
 	}
 	if line != "" {
 		lines = append(lines, line)
+	}
+	if len(lines) == 0 {
+		lines = []string{"Book"}
 	}
 	longest := 1
 	for _, l := range lines {

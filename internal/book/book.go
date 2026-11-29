@@ -128,7 +128,6 @@ func LoadCached(dir string, cache *Cache) (*Book, error) {
 		return nil, err
 	}
 	b := &Book{Dir: abs, Config: cfg}
-	x := newExpander(abs, cfg)
 	// Adding chapters walks the list twice; a cache saves parsing twice.
 	if cache == nil {
 		cache = NewCache()
@@ -141,6 +140,11 @@ func LoadCached(dir string, cache *Cache) (*Book, error) {
 	if cache != nil && gitInfo != nil {
 		cache.git = gitInfo.gitLog
 	}
+	b.Created = cfg.Book.Created
+	if b.Created == "" && gitInfo != nil {
+		b.Created = gitInfo.first
+	}
+	x := newExpander(abs, cfg, b.Created)
 	number := 0
 	var walk func(entries []config.Entry) ([]*Node, error)
 	walk = func(entries []config.Entry) ([]*Node, error) {
@@ -209,10 +213,6 @@ func LoadCached(dir string, cache *Cache) (*Book, error) {
 				return nil, err
 			}
 		}
-	}
-	b.Created = cfg.Book.Created
-	if b.Created == "" && gitInfo != nil {
-		b.Created = gitInfo.first
 	}
 	return b, nil
 }
