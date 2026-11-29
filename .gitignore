@@ -2,6 +2,7 @@
 
 # Go build output
 /octavo
+/cmd/octavo/octavo
 /bin/
 /dist/
 *.test
