@@ -255,7 +255,7 @@ h2:hover .heading-link, h3:hover .heading-link, h4:hover .heading-link, .heading
 }
 @media (max-width: 52rem) {
   .layout { display: block; }
-  html:has(.sidebar.open), html:has(.sidebar.open) body { overflow: hidden; overscroll-behavior: none; }
+  html:has(.sidebar.open) { overflow: hidden; overscroll-behavior: none; }
   html .sidebar.open { display: block; } /* the overlay opens even when the list is hidden on wide screens */
   [data-panel="sidebar"] { display: none; }
   .sidebar { display: none; position: fixed; top: 3.5rem; left: 0; right: 0; height: calc(100vh - 3.5rem); height: calc(100dvh - 3.5rem); z-index: 9; max-height: none; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; padding-bottom: calc(2.5rem + env(safe-area-inset-bottom, 0px)); background: var(--bg); border: 0; }
