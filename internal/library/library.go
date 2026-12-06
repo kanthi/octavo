@@ -24,6 +24,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -32,6 +33,7 @@ import (
 	"github.com/kanthi/octavo/internal/format"
 	"github.com/kanthi/octavo/internal/format/html"
 	"github.com/kanthi/octavo/internal/fsutil"
+	"github.com/kanthi/octavo/internal/progress"
 	"github.com/kanthi/octavo/internal/versions"
 )
 
@@ -171,8 +173,9 @@ type BuildOptions struct {
 	PublicDir  string    // overrides the library's public folder (used by preview)
 	Direct     bool      // build straight into the public folder, leaving each book's own output folder alone
 	LiveReload bool      // preview mode
-	Log        io.Writer // progress and warnings
-	Jobs       int       // books built at the same time; 0 means a sensible default
+	Log        io.Writer         // progress and warnings
+	Progress   progress.Reporter // optional live progress reporter
+	Jobs       int               // books built at the same time; 0 means a sensible default
 
 	// State, used with Direct, makes builds incremental: keep one State
 	// between builds and each build only redoes the files that changed.
@@ -193,13 +196,26 @@ type bookState struct {
 
 func NewState() *State { return &State{books: map[string]*bookState{}} }
 
+// BookResult summarizes one book in a library build.
+type BookResult struct {
+	Name     string
+	Chapters int
+	Added    int
+	Formats  []string
+	Duration time.Duration
+	Draft    bool
+	Err      error
+}
+
 // Result says what a build did.
 type Result struct {
-	Built   []string
-	Failed  []string
-	Drafts  []string // draft books left out of this build
-	Public  string
-	Changed []string // files written in the public folder, relative to it (Direct builds only)
+	Built    []string
+	Failed   []string
+	Drafts   []string // draft books left out of this build
+	Public   string
+	Changed  []string // files written in the public folder, relative to it (Direct builds only)
+	Books    []BookResult
+	Duration time.Duration
 }
 
 // Build renders books and refreshes the portal. A full build empties the
@@ -214,6 +230,7 @@ func (l *Library) Build(opts BuildOptions) (Result, error) {
 	if opts.PublicDir != "" {
 		public = opts.PublicDir
 	}
+	buildStart := time.Now()
 	res := Result{Public: public}
 
 	var names []string
@@ -234,6 +251,7 @@ func (l *Library) Build(opts BuildOptions) (Result, error) {
 		for _, name := range l.Books {
 			if l.Draft(name) && !opts.Drafts {
 				res.Drafts = append(res.Drafts, name)
+				res.Books = append(res.Books, BookResult{Name: name, Draft: true})
 				fmt.Fprintf(opts.Log, "  %-16s skipped: draft (add --drafts to build it)\n", name)
 				continue
 			}
@@ -291,6 +309,7 @@ func (l *Library) Build(opts BuildOptions) (Result, error) {
 	type outcome struct {
 		log     bytes.Buffer
 		changed []string
+		info    BookResult
 		err     error
 	}
 	results := make([]*outcome, len(names))
@@ -299,16 +318,29 @@ func (l *Library) Build(opts BuildOptions) (Result, error) {
 	if jobs <= 0 {
 		jobs = DefaultJobs()
 	}
+	rep := progress.OrNop(opts.Progress)
+	rep.SetTotal(len(names))
 	slots := make(chan struct{}, jobs)
 	for i, name := range names {
 		results[i] = &outcome{}
 		go func() {
 			slots <- struct{}{}
 			defer func() { <-slots; done <- i }()
+			rep.Start(name, name)
+			rep.Update(name, "loading")
+			bookStart := time.Now()
 			o := results[i]
 			bookOpts := opts
 			bookOpts.Log = &o.log
-			o.changed, o.err = l.buildBook(name, public, bookOpts)
+			o.changed, o.info, o.err = l.buildBook(name, public, bookOpts)
+			o.info.Name = name
+			o.info.Duration = time.Since(bookStart)
+			o.info.Err = o.err
+			if o.err != nil {
+				rep.Fail(name, o.err)
+			} else {
+				rep.Done(name)
+			}
 		}()
 	}
 	finished, next := make([]bool, len(names)), 0
@@ -320,6 +352,7 @@ func (l *Library) Build(opts BuildOptions) (Result, error) {
 			for _, rel := range o.changed {
 				res.Changed = append(res.Changed, "html/"+name+"/"+rel)
 			}
+			res.Books = append(res.Books, o.info)
 			if o.err != nil {
 				fmt.Fprintf(opts.Log, "  %-16s FAILED: %v\n", name, o.err)
 				res.Failed = append(res.Failed, name)
@@ -328,6 +361,7 @@ func (l *Library) Build(opts BuildOptions) (Result, error) {
 			res.Built = append(res.Built, name)
 		}
 	}
+	rep.SetStatus("portal & sitemap")
 	portalChanged, err := l.writePortal(public, opts.LiveReload, opts.Drafts)
 	if err != nil {
 		return res, err
@@ -340,6 +374,8 @@ func (l *Library) Build(opts BuildOptions) (Result, error) {
 		return res, err
 	}
 	res.Changed = append(res.Changed, extras...)
+	sort.Slice(res.Books, func(i, j int) bool { return res.Books[i].Name < res.Books[j].Name })
+	res.Duration = time.Since(buildStart)
 	if len(res.Failed) > 0 {
 		return res, fmt.Errorf("%d of %d books failed: %s", len(res.Failed), len(names), strings.Join(res.Failed, ", "))
 	}
@@ -354,7 +390,7 @@ func DefaultJobs() int {
 }
 
 // buildBook renders one book and returns the files it wrote, for Direct builds.
-func (l *Library) buildBook(name, public string, opts BuildOptions) ([]string, error) {
+func (l *Library) buildBook(name, public string, opts BuildOptions) ([]string, BookResult, error) {
 	site := filepath.Join(public, "html", name)
 	siteURL := ""
 	if u := l.Config.Library.SiteURL; u != "" {
@@ -362,6 +398,7 @@ func (l *Library) buildBook(name, public string, opts BuildOptions) ([]string, e
 	}
 	renderOpts := format.Options{
 		LiveReload: opts.LiveReload, Log: opts.Log, Formats: opts.Formats,
+		Progress: opts.Progress, ProgressID: name,
 		InSite: true, SiteURL: siteURL,
 		// Books sit two folders below the portal: html/<Name>/.
 		HomeURL: "../../index.html", HomeLabel: l.Config.Library.Title,
@@ -382,27 +419,31 @@ func (l *Library) buildBook(name, public string, opts BuildOptions) ([]string, e
 		}
 		b, err := book.LoadCached(bookDir, st.cache)
 		if err != nil {
-			return nil, err
+			return nil, BookResult{Name: name}, err
 		}
 		l.setFacts(name, b)
 		err = format.RenderAll(b, st.out, renderOpts)
-		return st.out.Changed(), err
+		return st.out.Changed(), BookResult{Name: name, Chapters: len(b.Chapters), Added: len(b.Added)}, err
 	}
 
 	b, err := book.Load(bookDir)
 	if err != nil {
-		return nil, err
+		return nil, BookResult{Name: name}, err
 	}
 	l.setFacts(name, b)
+	info := BookResult{Name: name, Chapters: len(b.Chapters), Added: len(b.Added)}
 	out := b.OutputDir()
 	if _, err := versions.Build(b, out, renderOpts); err != nil {
-		return nil, err
+		return nil, info, err
 	}
 	if err := fsutil.EmptyDir(site); err != nil {
-		return nil, err
+		return nil, info, err
 	}
 	if _, err := fsutil.CopyTree(out, site); err != nil {
-		return nil, err
+		return nil, info, err
+	}
+	if _, err := os.Stat(filepath.Join(site, versions.Latest(b), "index.html")); err == nil {
+		info.Formats = append(info.Formats, "html")
 	}
 	// The book files move out of the website copy into public/pdf and
 	// public/epub, named after the book's folder.
@@ -410,7 +451,7 @@ func (l *Library) buildBook(name, public string, opts BuildOptions) ([]string, e
 	for _, kind := range Downloads {
 		target := filepath.Join(public, kind, name+"."+kind)
 		if err := os.Remove(target); err != nil && !os.IsNotExist(err) {
-			return nil, err
+			return nil, info, err
 		}
 		var src string
 		if file := format.OutputFile(b, kind); file != "" {
@@ -423,18 +464,19 @@ func (l *Library) buildBook(name, public string, opts BuildOptions) ([]string, e
 			continue
 		}
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return nil, err
+			return nil, info, err
 		}
 		if err := os.Rename(src, target); err != nil {
-			return nil, err
+			return nil, info, err
 		}
+		info.Formats = append(info.Formats, kind)
 		extras += " + " + l.rel(target)
 	}
 	fmt.Fprintf(opts.Log, "  %-16s %d chapters  %s -> %s%s\n", name, len(b.Chapters), l.rel(out), l.rel(site), extras)
 	if n := len(b.Added); n > 0 {
 		fmt.Fprintf(opts.Log, "  %-16s + %d not in octavo.yml, added by number\n", "", n)
 	}
-	return nil, nil
+	return nil, info, nil
 }
 
 // writeSiteFiles writes the site-wide 404 page, and the sitemap of every

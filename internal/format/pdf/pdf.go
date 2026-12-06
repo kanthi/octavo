@@ -137,6 +137,15 @@ func (f *Format) Check() error {
 	return err
 }
 
+// StageLabel reports the active PDF engine for CLI progress display.
+func (f *Format) StageLabel() string {
+	kind, _, err := f.engine()
+	if err != nil || kind == "" {
+		return "pdf"
+	}
+	return "pdf (" + kind + ")"
+}
+
 // engine returns the engine that will make the PDF and its program.
 func (f *Format) engine() (kind, tool string, err error) {
 	if f.s.Command != "" {

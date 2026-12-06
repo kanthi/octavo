@@ -52,6 +52,7 @@ octavo render Linux Go          # in a library: only these books
 | `--format <formats>` | Another name for `--to` |
 | `--drafts` | Include books marked as drafts |
 | `--jobs <number>` | In a library, how many books build at the same time (default: half the processor cores, at most 4). Use `--jobs 1` to build one at a time |
+| `--plain` | Turn off live inline progress (also set by `$OCTAVO_PLAIN` or `$CI`) |
 
 Books of a library build at the same time, so a full build takes about as long as its slowest book. Each book's messages still appear in alphabetical order.
 
@@ -82,6 +83,7 @@ octavo publish gh-pages
 | `--format <formats>` | Another name for `--to` |
 | `--drafts` | Include books marked as drafts |
 | `--jobs <number>` | In a library, how many books build at the same time, as for `render` |
+| `--plain` | Turn off live inline progress, as for `render` |
 | `--no-render` | Send what is already built, without building again |
 | `--setup github` | Instead of publishing: write a GitHub Actions workflow that publishes on every push. See [GitHub Pages](../05-publishing/targets/gh-pages.md). |
 

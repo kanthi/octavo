@@ -27,6 +27,7 @@ import (
 	"github.com/kanthi/octavo/internal/format"
 	"github.com/kanthi/octavo/internal/format/html"
 	"github.com/kanthi/octavo/internal/fsutil"
+	"github.com/kanthi/octavo/internal/progress"
 )
 
 // Latest returns the folder of the latest version, or "" when the book has
@@ -51,14 +52,24 @@ func Build(b *book.Book, dir string, opts format.Options) ([]string, error) {
 			return nil, err
 		}
 	}
+	rep := progress.OrNop(opts.Progress)
+	id := opts.ProgressID
+	if id == "" {
+		id = b.Config.Book.Title
+	}
 	var changed []string
 	for i, v := range b.Config.Versions {
+		if v.Ref != "" {
+			rep.Update(id, v.Label+" · checkout")
+		}
 		vb, done, err := checkout(b, v)
 		if err != nil {
 			return nil, fmt.Errorf("version %s: %w", v.Label, err)
 		}
 		files := format.NewOutput(filepath.Join(dir, v.Folder))
-		err = format.RenderAll(vb, files, versionOptions(b.Config.Versions, i, opts))
+		vOpts := versionOptions(b.Config.Versions, i, opts)
+		vOpts.ProgressPrefix = v.Label
+		err = format.RenderAll(vb, files, vOpts)
 		done()
 		if err != nil {
 			return nil, fmt.Errorf("version %s: %w", v.Label, err)

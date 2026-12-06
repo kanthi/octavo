@@ -14,6 +14,7 @@ import (
 
 	"github.com/kanthi/octavo/internal/book"
 	"github.com/kanthi/octavo/internal/config"
+	"github.com/kanthi/octavo/internal/progress"
 )
 
 // Options are the per-run settings every format receives.
@@ -49,6 +50,11 @@ type Options struct {
 	// Versions, when the book is built in several versions, lists them all
 	// for the website's version menu.
 	Versions []Version
+
+	// Progress, when set, receives live stage updates while formats render.
+	Progress       progress.Reporter
+	ProgressID     string // identifies the book or job in Progress (default: book title)
+	ProgressPrefix string // optional prefix before each format stage (e.g. version label)
 }
 
 // Version is one entry of the version menu.
@@ -75,6 +81,12 @@ type Checker interface {
 // that file's name in the output folder.
 type Filer interface {
 	File(b *book.Book) string
+}
+
+// StageLabeler is optionally implemented by formats that want to report a
+// more specific progress stage (for example, "pdf (typst)" vs "pdf (chrome)").
+type StageLabeler interface {
+	StageLabel() string
 }
 
 // Format writes a book into out. It should give every file a fingerprint of
@@ -237,7 +249,22 @@ func RenderAll(b *book.Book, out *Output, opts Options) error {
 	if err := out.begin(Partial(opts.Formats)); err != nil {
 		return err
 	}
+	rep := progress.OrNop(opts.Progress)
+	id := opts.ProgressID
+	if id == "" {
+		id = b.Config.Book.Title
+	}
 	for _, f := range formats {
+		stage := f.name
+		if sl, ok := f.Format.(StageLabeler); ok {
+			if s := sl.StageLabel(); s != "" {
+				stage = s
+			}
+		}
+		if opts.ProgressPrefix != "" {
+			stage = opts.ProgressPrefix + " · " + stage
+		}
+		rep.Update(id, stage)
 		if err := f.Render(b, out, opts); err != nil {
 			return fmt.Errorf("%s: %w", f.name, err)
 		}

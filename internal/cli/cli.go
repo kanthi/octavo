@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -15,6 +16,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -27,6 +29,7 @@ import (
 	"github.com/kanthi/octavo/internal/preview"
 	"github.com/kanthi/octavo/internal/publish"
 	"github.com/kanthi/octavo/internal/scaffold"
+	"github.com/kanthi/octavo/internal/ui"
 	"github.com/kanthi/octavo/internal/versions"
 )
 
@@ -86,6 +89,7 @@ Options:
   --open           preview: open the book in your browser
   --no-render      publish: send the output folder as it is, without rebuilding
   --setup github   publish: write .github/workflows/octavo.yml instead of publishing
+  --plain          render, publish: disable interactive inline progress
 `
 
 // Run executes one command and returns the process exit code.
@@ -325,6 +329,7 @@ func cmdRender(args []string, stdout, stderr io.Writer) error {
 	to := toFlag(fs)
 	drafts := draftsFlag(fs)
 	jobs := jobsFlag(fs)
+	plain := plainFlag(fs)
 	pos, err := parse(fs, args, stderr)
 	if err != nil {
 		return err
@@ -334,13 +339,13 @@ func cmdRender(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if library.Is(*dir) {
-		_, err := renderLibrary(*dir, pos, formats, *drafts, *jobs, stdout)
+		_, err := renderLibrary(*dir, pos, formats, *drafts, *jobs, *plain, stdout, stderr)
 		return err
 	}
 	if len(pos) > 0 {
 		return fmt.Errorf("naming books (%s) only works in a library folder", strings.Join(pos, ", "))
 	}
-	_, err = render(*dir, formats, *drafts, stdout, stderr)
+	_, err = render(*dir, formats, *drafts, *plain, stdout, stderr)
 	return err
 }
 
@@ -362,14 +367,54 @@ func jobsFlag(fs *flag.FlagSet) *int {
 	return fs.Int("jobs", library.DefaultJobs(), "in a library, how many books to build at the same time")
 }
 
+func plainFlag(fs *flag.FlagSet) *bool {
+	return fs.Bool("plain", false, "disable interactive inline progress")
+}
+
 // renderLibrary builds the named books of a library, or all of them.
-func renderLibrary(dir string, only, formats []string, drafts bool, jobs int, stdout io.Writer) (*library.Library, error) {
+func renderLibrary(dir string, only, formats []string, drafts bool, jobs int, plain bool, stdout, stderr io.Writer) (*library.Library, error) {
 	l, err := library.Load(dir)
 	if err != nil {
 		return nil, err
 	}
-	fmt.Fprintf(stdout, "Library %q\n", l.Config.Library.Title)
-	res, err := l.Build(library.BuildOptions{Only: only, Formats: formats, Drafts: drafts, Jobs: jobs, Log: stdout})
+	prog := ui.Start(stderr, fmt.Sprintf("Building library %q", l.Config.Library.Title), plain)
+	var logOut io.Writer = stdout
+	var buf bytes.Buffer
+	if prog.Active() {
+		logOut = &buf
+	} else {
+		fmt.Fprintf(stdout, "Library %q\n", l.Config.Library.Title)
+	}
+	res, err := l.Build(library.BuildOptions{Only: only, Formats: formats, Drafts: drafts, Jobs: jobs, Log: logOut, Progress: prog})
+	prog.Close()
+	if prog.Active() {
+		for _, line := range strings.Split(buf.String(), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "warning:") {
+				fmt.Fprintln(stderr, line)
+			}
+		}
+		books := make([]ui.LibraryBook, 0, len(res.Books))
+		for _, b := range res.Books {
+			books = append(books, ui.LibraryBook{
+				Name: b.Name, Chapters: b.Chapters, Added: b.Added,
+				Formats: b.Formats, Duration: b.Duration, Draft: b.Draft, Err: b.Err,
+			})
+		}
+		ui.PrintLibrarySummary(stdout, ui.LibrarySummary{
+			Title:      l.Config.Library.Title,
+			TotalBooks: len(l.Books),
+			Built:      len(res.Built),
+			Failed:     len(res.Failed),
+			Drafts:     len(res.Drafts),
+			Duration:   res.Duration,
+			Portal:     l.Rel(filepath.Join(res.Public, "index.html")),
+			Books:      books,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return l, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -400,14 +445,42 @@ func loadBook(dir string, drafts bool) (*book.Book, error) {
 	return b, nil
 }
 
-func render(dir string, formats []string, drafts bool, stdout, stderr io.Writer) (*book.Book, error) {
+func render(dir string, formats []string, drafts, plain bool, stdout, stderr io.Writer) (*book.Book, error) {
 	b, err := loadBook(dir, drafts)
 	if err != nil {
 		return nil, err
 	}
-	changed, err := versions.Build(b, b.OutputDir(), format.Options{Formats: formats, Log: stderr})
+	start := time.Now()
+	prog := ui.Start(stderr, fmt.Sprintf("Rendering %q", b.Config.Book.Title), plain)
+	prog.Start(b.Config.Book.Title, b.Config.Book.Title)
+	changed, err := versions.Build(b, b.OutputDir(), format.Options{
+		Formats:    formats,
+		Log:        prog.WarnWriter(stderr),
+		Progress:   prog,
+		ProgressID: b.Config.Book.Title,
+	})
+	prog.Close()
 	if err != nil {
 		return nil, err
+	}
+	if prog.Active() {
+		var files []ui.OutputFile
+		for _, file := range changed {
+			if ext := filepath.Ext(file); ext == ".pdf" || ext == ".epub" {
+				files = append(files, ui.OutputFile{Kind: strings.ToUpper(ext[1:]), Path: filepath.Join(b.OutputDir(), file)})
+			}
+		}
+		ui.PrintBookSummary(stdout, ui.BookSummary{
+			Title:    b.Config.Book.Title,
+			Chapters: len(b.Chapters),
+			Added:    b.Added,
+			Versions: len(b.Config.Versions),
+			Latest:   versions.Latest(b),
+			Output:   b.OutputDir(),
+			Files:    files,
+			Duration: time.Since(start),
+		})
+		return b, nil
 	}
 	fmt.Fprintf(stdout, "Built %d chapters into %s\n", len(b.Chapters), b.OutputDir())
 	if n := len(b.Added); n > 0 {
@@ -492,6 +565,7 @@ func cmdPublish(args []string, stdout, stderr io.Writer) error {
 	to := toFlag(fs)
 	drafts := draftsFlag(fs)
 	jobs := jobsFlag(fs)
+	plain := plainFlag(fs)
 	pos, err := parse(fs, args, stderr)
 	if err != nil {
 		return err
@@ -554,18 +628,25 @@ func cmdPublish(args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf("nothing to publish: %s does not exist; run \"octavo render\" first", siteDir)
 		}
 	case isLibrary:
-		if _, err := renderLibrary(*dir, nil, formats, *drafts, *jobs, stdout); err != nil {
+		if _, err := renderLibrary(*dir, nil, formats, *drafts, *jobs, *plain, stdout, stderr); err != nil {
 			return err
 		}
 	default:
-		if _, err := render(*dir, formats, *drafts, stdout, stderr); err != nil {
+		if _, err := render(*dir, formats, *drafts, *plain, stdout, stderr); err != nil {
 			return err
 		}
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	fmt.Fprintf(stdout, "Publishing to %s...\n", name)
-	if err := target.Publish(ctx, publish.Site{Dir: siteDir, BookDir: sourceDir, Log: stdout}); err != nil {
+	prog := ui.Start(stderr, fmt.Sprintf("Publishing to %s", name), *plain)
+	if prog.Active() {
+		prog.SetStatus("uploading")
+	} else {
+		fmt.Fprintf(stdout, "Publishing to %s...\n", name)
+	}
+	err = target.Publish(ctx, publish.Site{Dir: siteDir, BookDir: sourceDir, Log: prog.WarnWriter(stdout)})
+	prog.Close()
+	if err != nil {
 		return fmt.Errorf("publish %s: %w", name, err)
 	}
 	fmt.Fprintln(stdout, "Published.")
