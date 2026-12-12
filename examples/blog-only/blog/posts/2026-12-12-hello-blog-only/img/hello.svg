@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="120" viewBox="0 0 520 120">
+  <rect width="520" height="120" rx="10" fill="#fdf6ec" stroke="#c97a24" stroke-width="2"/>
+  <text x="260" y="66" text-anchor="middle" font-family="system-ui, sans-serif" font-size="18" font-weight="600" fill="#1d2330">Blog-Only Example · img/hello.svg</text>
+</svg>

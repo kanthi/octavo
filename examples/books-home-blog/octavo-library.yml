@@ -1,0 +1,19 @@
+library:
+  title: "Kanthi's Digital Garden"
+  description: "Books, essays, and engineering notes built with Octavo."
+  books-dir: books
+  output-dir: public
+  theme: auto
+  # Built-in presets: default | minimal | editorial | terminal
+  # Custom layout themes: themes/sidebar-studio | themes/magazine-grid | themes/brutalist-mono | themes/warm-paper
+  style: themes/brutalist-mono
+  site-url: "https://example.com"
+
+home:
+  file: home.md
+  recent-posts: 5
+
+blog:
+  dir: blog
+  title: "Blog"
+  description: "Short essays, release notes, and engineering write-ups."

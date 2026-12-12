@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-style="{{.StyleName}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.PageTitle}}{{if ne .PageTitle .SiteTitle}} · {{.SiteTitle}}{{end}}</title>
+{{with .Description}}<meta name="description" content="{{.}}">
+{{end}}<link rel="alternate" type="application/rss+xml" title="{{.SiteTitle}} RSS" href="{{.RootPrefix}}blog/rss.xml">
+<script>
+(function () {
+  var theme = "{{.Theme}}";
+  try { theme = localStorage.getItem("octavo-theme") || theme; } catch (e) {}
+  if (theme === "auto") theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  document.documentElement.dataset.theme = theme;
+})();
+</script>
+<style>
+{{.FontFaces}}
+:root {
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-title: "Literata", Georgia, "Times New Roman", serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --bg: #f6f5f2; --surface: #ffffff; --text: #1d2330; --text-soft: #5b6475; --border: #e2e0da; --accent: #2456c9; --code-bg: #efede8;
+}
+[data-theme="dark"] {
+  --bg: #121418; --surface: #1b1e24; --text: #e4e7ee; --text-soft: #9aa3b5; --border: #2c313b; --accent: #7ea6ff; --code-bg: #232730;
+}
+* { box-sizing: border-box; }
+html { color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.65 var(--font-ui); }
+.page { max-width: 48rem; margin: 0 auto; padding: 2rem 1.25rem 5rem; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-bottom: 1.25rem; margin-bottom: 2.5rem; border-bottom: 1px solid var(--border); }
+.brand { font: 600 1.1rem/1.2 var(--font-title); color: var(--text); text-decoration: none; }
+.nav { display: flex; align-items: center; gap: 1.25rem; }
+.nav a { color: var(--text-soft); text-decoration: none; font-size: .92rem; font-weight: 500; }
+.nav a:hover, .nav a.active { color: var(--accent); }
+#theme-toggle { width: 2.1rem; height: 2.1rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--surface); color: var(--text); cursor: pointer; font: inherit; }
+header.hero { margin-bottom: 2rem; }
+h1 { margin: 0; font: 600 2.2rem/1.2 var(--font-title); letter-spacing: -.015em; }
+.subtitle { margin: .5rem 0 0; color: var(--text-soft); }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: 1.25rem; }
+#filter { flex: 1; min-width: 12rem; height: 2.3rem; padding: 0 .85rem; border: 1px solid var(--border); border-radius: .55rem; background: var(--surface); color: var(--text); font: inherit; }
+.rss-link { font-size: .85rem; color: var(--text-soft); text-decoration: none; padding: .35rem .7rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--surface); }
+.rss-link:hover { color: var(--accent); border-color: var(--accent); }
+.tags { display: flex; flex-wrap: wrap; gap: .4rem; margin: 1rem 0 1.75rem; }
+.tag { display: inline-block; padding: .15rem .6rem; border-radius: 1rem; background: var(--surface); border: 1px solid var(--border); color: var(--text-soft); font-size: .8rem; text-decoration: none; }
+.tag:hover, .tag.active { border-color: var(--accent); color: var(--accent); }
+.posts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1.25rem; }
+.post-card { padding: 1.25rem 1.4rem; background: var(--surface); border: 1px solid var(--border); border-radius: .85rem; transition: border-color .15s, transform .15s; }
+.post-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+.post-card h2 { margin: 0; font: 600 1.35rem/1.25 var(--font-title); }
+.post-card h2 a { color: inherit; text-decoration: none; }
+.post-card h2 a:hover { color: var(--accent); }
+.post-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .35rem 0 .5rem; color: var(--text-soft); font-size: .85rem; }
+.post-summary { margin: 0; color: var(--text-soft); font-size: .95rem; }
+.draft-badge { padding: .05rem .45rem; border: 1px dashed var(--text-soft); border-radius: .3rem; font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+article.prose { font-size: 1.05rem; line-height: 1.75; }
+article.prose h2, article.prose h3 { font-family: var(--font-title); margin: 2rem 0 .6rem; line-height: 1.25; }
+article.prose a { color: var(--accent); }
+article.prose img { max-width: 100%; height: auto; border-radius: .6rem; border: 1px solid var(--border); margin: 1rem 0; }
+article.prose pre { padding: 1rem 1.15rem; border-radius: .65rem; background: var(--code-bg); overflow-x: auto; font: .88rem/1.55 var(--font-mono); }
+article.prose code { font-family: var(--font-mono); font-size: .9em; background: var(--code-bg); padding: .12rem .35rem; border-radius: .3rem; }
+article.prose pre code { background: none; padding: 0; }
+article.prose blockquote { margin: 1.25rem 0; padding: .2rem 0 .2rem 1rem; border-left: 3px solid var(--accent); color: var(--text-soft); }
+.post-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: .92rem; }
+.post-nav a { color: var(--accent); text-decoration: none; }
+.post-nav a:hover { text-decoration: underline; }
+.back-link { display: inline-block; margin-bottom: 1rem; font-size: .9rem; color: var(--text-soft); text-decoration: none; }
+.back-link:hover { color: var(--accent); }
+{{.ThemeCSS}}
+</style>
+{{range .Stylesheets}}<link rel="stylesheet" href="{{.}}">
+{{end}}</head>
+<body>
+<div class="page">
+  <div class="topbar">
+    <a class="brand" href="{{.RootPrefix}}index.html">{{.SiteTitle}}</a>
+    <nav class="nav">
+      {{range .Nav}}<a href="{{.URL}}"{{if .Active}} class="active"{{end}}>{{.Label}}</a>{{end}}
+      <button id="theme-toggle" type="button" aria-label="Switch between light and dark">&#9680;</button>
+    </nav>
+  </div>
+
+{{if eq .Kind "post"}}
+  <a class="back-link" href="../index.html">&larr; All posts</a>
+  <header class="hero">
+    <h1>{{.Post.Title}}</h1>
+    <div class="post-meta">
+      {{with .Post.DateStr}}<time datetime="{{.}}">{{.}}</time> · {{end}}<span>{{.Post.ReadingMins}} min read</span>
+      {{if .Post.Draft}}<span class="draft-badge">Draft</span>{{end}}
+    </div>
+    {{if .Post.Tags}}<div class="tags">{{range .Post.Tags}}<a class="tag" href="../tags/{{.}}/index.html">#{{.}}</a>{{end}}</div>{{end}}
+  </header>
+  <article class="prose">{{.Post.Body}}</article>
+  {{if or .Post.Prev .Post.Next}}<nav class="post-nav">
+    <div>{{with .Post.Prev}}<a href="../{{.Slug}}/index.html">&larr; {{.Title}}</a>{{end}}</div>
+    <div>{{with .Post.Next}}<a href="../{{.Slug}}/index.html">{{.Title}} &rarr;</a>{{end}}</div>
+  </nav>{{end}}
+{{else}}
+  <header class="hero">
+    {{if eq .Kind "tag"}}<a class="back-link" href="../../index.html">&larr; All posts</a>{{end}}
+    <h1>{{if eq .Kind "tag"}}#{{.ActiveTag}}{{else}}{{.PageTitle}}{{end}}</h1>
+    {{with .Description}}<p class="subtitle">{{.}}</p>{{end}}
+    <div class="tools">
+      <input id="filter" type="search" placeholder="Filter posts" aria-label="Filter posts" autocomplete="off">
+      <a class="rss-link" href="{{.RootPrefix}}blog/rss.xml">RSS</a>
+    </div>
+  </header>
+  {{if .Tags}}<div class="tags">
+    {{range .Tags}}<a class="tag{{if eq .Name $.ActiveTag}} active{{end}}" href="{{$.RootPrefix}}blog/tags/{{.Slug}}/index.html">#{{.Name}} ({{.Count}})</a>{{end}}
+  </div>{{end}}
+  <ul class="posts">
+{{range .Posts}}    <li class="post-card" data-search="{{.Search}}">
+      <h2><a href="{{$.RootPrefix}}blog/{{.Slug}}/index.html">{{.Title}}</a></h2>
+      <div class="post-meta">
+        {{with .DateStr}}<time datetime="{{.}}">{{.}}</time> · {{end}}<span>{{.ReadingMins}} min read</span>
+        {{if .Draft}}<span class="draft-badge">Draft</span>{{end}}
+      </div>
+      {{with .Summary}}<p class="post-summary">{{.}}</p>{{end}}
+    </li>
+{{end}}  </ul>
+  <p id="empty" hidden style="color: var(--text-soft);">No matching posts.</p>
+{{end}}
+</div>
+<script>
+(function () {
+  var html = document.documentElement;
+  document.getElementById("theme-toggle").addEventListener("click", function () {
+    var next = html.dataset.theme === "dark" ? "light" : "dark";
+    html.dataset.theme = next;
+    try { localStorage.setItem("octavo-theme", next); } catch (e) {}
+  });
+  var filter = document.getElementById("filter");
+  if (filter) {
+    var items = Array.prototype.slice.call(document.querySelectorAll(".posts li"));
+    filter.addEventListener("input", function () {
+      var words = filter.value.toLowerCase().split(/\s+/).filter(Boolean), shown = 0;
+      items.forEach(function (item) {
+        var match = words.every(function (w) { return item.dataset.search.indexOf(w) >= 0; });
+        item.hidden = !match;
+        if (match) shown++;
+      });
+      var empty = document.getElementById("empty");
+      if (empty) empty.hidden = shown > 0;
+    });
+  }
+})();
+</script>
+{{if .LiveReload}}<script>
+new EventSource("/__octavo/reload").onmessage = function (e) {
+  var here = decodeURI(location.pathname).replace(/\/$/, "/index.html").slice(1);
+  var mine = JSON.parse(e.data).some(function (file) {
+    return file === here || !/\.(html|json)$/.test(file);
+  });
+  if (mine) location.reload();
+};
+</script>
+{{end}}</body>
+</html>

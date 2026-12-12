@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-style="magazine-grid">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.SiteTitle}}</title>
+<script>
+(function () {
+  var t = "{{.Theme}}";
+  try { t = localStorage.getItem("octavo-theme") || t; } catch (e) {}
+  if (t === "auto") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+<style>
+{{.FontFaces}}
+:root {
+  --bg: #faf7f2; --surface: #ffffff; --text: #1c1917; --text-soft: #57534e; --border: #d6d3d1; --accent: #b91c1c;
+  --font-serif: "Literata", Georgia, "Times New Roman", serif;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+[data-theme="dark"] {
+  --bg: #141210; --surface: #1c1917; --text: #f5f5f4; --text-soft: #a8a29e; --border: #292524; --accent: #f87171;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.65 var(--font-serif); }
+.page { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1.5rem 5rem; }
+.masthead { text-align: center; padding: 1.5rem 0 1rem; border-bottom: 3px double var(--text); }
+.masthead .brand { font: 700 clamp(2rem, 4.5vw, 3.2rem)/1 var(--font-serif); letter-spacing: -.03em; color: var(--text); text-decoration: none; }
+.masthead .sub { margin: .45rem 0 0; font: .88rem var(--font-sans); color: var(--text-soft); text-transform: uppercase; letter-spacing: .12em; }
+.navstrip { display: flex; justify-content: center; align-items: center; gap: 2rem; padding: .75rem 0; border-bottom: 1px solid var(--border); margin-bottom: 2.5rem; font: 600 .82rem var(--font-sans); text-transform: uppercase; letter-spacing: .1em; }
+.navstrip a { color: var(--text-soft); text-decoration: none; }
+.navstrip a:hover, .navstrip a.active { color: var(--accent); }
+#theme-toggle { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: .3rem; padding: .2rem .55rem; cursor: pointer; font: inherit; }
+.bento { display: grid; grid-template-columns: 1.35fr 1fr; gap: 2rem; padding-bottom: 2.5rem; border-bottom: 1px solid var(--border); }
+.lead h1 { margin: 0 0 .8rem; font: 700 clamp(1.9rem, 3.2vw, 2.6rem)/1.12 var(--font-serif); }
+.lead .prose { color: var(--text-soft); font-size: 1.05rem; }
+.lead .prose a { color: var(--accent); }
+.dispatch { background: var(--surface); border: 1px solid var(--border); padding: 1.5rem; }
+.kicker { font: 700 .75rem var(--font-sans); text-transform: uppercase; letter-spacing: .12em; color: var(--accent); margin: 0 0 1rem; }
+.dispatch ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 1rem; }
+.dispatch li { padding-bottom: 1rem; border-bottom: 1px solid var(--border); }
+.dispatch li:last-child { padding-bottom: 0; border-bottom: 0; }
+.dispatch a { font: 600 1.15rem/1.25 var(--font-serif); color: var(--text); text-decoration: none; display: block; }
+.dispatch a:hover { color: var(--accent); }
+.dispatch time { font: .78rem var(--font-sans); color: var(--text-soft); }
+.shelf { margin-top: 2.5rem; }
+.shelf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 1.5rem; }
+.book-feature { display: flex; flex-direction: column; justify-content: space-between; padding: 1.5rem; background: var(--surface); border: 1px solid var(--border); border-top: 4px solid var(--accent); text-decoration: none; color: inherit; }
+.book-feature h3 { margin: 0 0 .35rem; font: 700 1.4rem/1.15 var(--font-serif); }
+.book-feature p { margin: 0; font: .88rem var(--font-sans); color: var(--text-soft); }
+@media (max-width: 820px) { .bento { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="masthead">
+    <a class="brand" href="index.html">{{.SiteTitle}}</a>
+    {{with .Description}}<p class="sub">{{.}}</p>{{end}}
+  </header>
+  <nav class="navstrip">
+    {{range .Nav}}<a href="{{.URL}}"{{if .Active}} class="active"{{end}}>{{.Label}}</a>{{end}}
+    {{if .HasBlog}}<a href="blog/rss.xml">RSS</a>{{end}}
+    <button id="theme-toggle" type="button">Theme</button>
+  </nav>
+  <section class="bento">
+    <div class="lead">
+      <p class="kicker">Editorial</p>
+      <h1>{{.PageTitle}}</h1>
+      <div class="prose">{{.Body}}</div>
+    </div>
+    {{if .RecentPosts}}<div class="dispatch">
+      <p class="kicker">Latest Dispatches</p>
+      <ul>
+        {{range .RecentPosts}}<li>
+          {{with .DateStr}}<time>{{.}}</time>{{end}}
+          <a href="blog/{{.Slug}}/index.html">{{.Title}}</a>
+        </li>{{end}}
+      </ul>
+    </div>{{end}}
+  </section>
+  {{if .Books}}<section class="shelf">
+    <p class="kicker">Published Volumes</p>
+    <div class="shelf-grid">
+      {{range .Books}}<a class="book-feature" href="{{.URL}}">
+        <div><h3>{{.Title}}</h3>{{with .Author}}<p>{{.}}</p>{{end}}</div>
+        <p style="margin-top:1rem">{{.Chapters}} {{if eq .Chapters 1}}chapter{{else}}chapters{{end}}</p>
+      </a>{{end}}
+    </div>
+  </section>{{end}}
+</div>
+<script>
+document.getElementById("theme-toggle").addEventListener("click", function () {
+  var h = document.documentElement, n = h.dataset.theme === "dark" ? "light" : "dark";
+  h.dataset.theme = n; try { localStorage.setItem("octavo-theme", n); } catch (e) {}
+});
+</script>
+</body>
+</html>

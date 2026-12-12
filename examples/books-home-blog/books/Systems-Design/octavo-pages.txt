@@ -1,0 +1,6 @@
+# Every page address this book's website has had, kept by Octavo so that
+# links to moved chapters keep working. Commit this file with the book.
+# Each line: the page, a tab, then its chapter title, or "-> " and the page
+# its old address now forwards to.
+01-overview.html	Systems Overview
+index.html	Systems Design Notes

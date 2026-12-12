@@ -93,3 +93,11 @@ Gaps found on 2026-11-17 by comparing Octavo with Quarto, Pandoc, mdBook and Git
 - [ ] Test `ftp` against a real server, and `gh-pages` and the GitHub Actions workflow against GitHub (the workflow needs Octavo's repository to be public for `go install`)
 - [ ] Preview addresses for pull requests (Netlify, Cloudflare Pages): each branch on its own address
 - [ ] Free samples: publish some chapters as a sample beside the full book (as Leanpub does)
+
+### Releases and distribution
+- [ ] GoReleaser + GitHub Actions (`release.yml`): auto-build cross-platform binaries (`darwin`, `linux`, `windows`) and publish GitHub Releases on `v*` tags
+- [ ] Inject version via `-ldflags` (`-X github.com/kanthi/octavo/internal/cli.Version={{.Version}}`) so `octavo version` always matches the git tag
+- [ ] Homebrew tap (`kanthi/homebrew-tap`) updated automatically by GoReleaser (`brew install kanthi/tap/octavo`)
+- [ ] CI workflow (`ci.yml`): run `go test ./...` and `go vet ./...` on every push and PR to `main`
+- [ ] Shell completions (`octavo completion zsh|bash|fish`) and structured `--json` build summary output
+- [ ] Unified library-wide search index and auto-generated `sitemap.xml` / RSS feed

@@ -1,0 +1,9 @@
+book:
+  title: "Linux Field Guide"
+  author: "Octavo Sample"
+  description: "Practical Linux command-line and systems notes."
+  chapters:
+    - index.md
+    - 01-shell.md
+format:
+  html: {}

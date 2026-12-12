@@ -1,0 +1,9 @@
+book:
+  title: "Systems Design Notes"
+  author: "Octavo Sample"
+  description: "Distributed systems, storage engines, and reliability patterns."
+  chapters:
+    - index.md
+    - 01-overview.md
+format:
+  html: {}

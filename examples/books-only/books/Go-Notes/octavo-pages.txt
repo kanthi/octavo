@@ -1,0 +1,7 @@
+# Every page address this book's website has had, kept by Octavo so that
+# links to moved chapters keep working. Commit this file with the book.
+# Each line: the page, a tab, then its chapter title, or "-> " and the page
+# its old address now forwards to.
+01-intro.html	Introduction
+02-concurrency.html	Concurrency
+index.html	Go Notes

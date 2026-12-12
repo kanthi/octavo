@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-style="brutalist-mono">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.PageTitle}} · {{.SiteTitle}}</title>
+<script>
+(function () {
+  var t = "{{.Theme}}";
+  try { t = localStorage.getItem("octavo-theme") || t; } catch (e) {}
+  if (t === "auto") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+<style>
+:root {
+  --bg: #f4f4f0; --surface: #ffffff; --ink: #0a0a0a; --soft: #404040; --accent: #facc15; --code-bg: #e5e5e0;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+[data-theme="dark"] {
+  --bg: #0a0a0a; --surface: #141414; --ink: #f5f5f5; --soft: #a3a3a3; --accent: #facc15; --code-bg: #1f1f1f;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.65 var(--mono); }
+.wrap { max-width: 66rem; margin: 0 auto; padding: 2rem 1.25rem 5rem; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem; background: var(--surface); border: 2px solid var(--ink); box-shadow: 5px 5px 0 var(--ink); margin-bottom: 2.5rem; }
+.brand { font-weight: 800; font-size: 1.1rem; text-transform: uppercase; color: var(--ink); text-decoration: none; }
+.nav { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.nav a, #theme-toggle { padding: .35rem .7rem; border: 2px solid var(--ink); background: var(--surface); color: var(--ink); text-decoration: none; font: 700 .8rem var(--mono); text-transform: uppercase; cursor: pointer; }
+.nav a.active, .nav a:hover, #theme-toggle:hover { background: var(--accent); color: #0a0a0a; }
+.label { display: inline-block; padding: .2rem .6rem; background: var(--ink); color: var(--bg); font-weight: 800; font-size: .78rem; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 1rem; }
+.tags { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 1.75rem; }
+.tag { padding: .25rem .6rem; border: 2px solid var(--ink); background: var(--surface); color: var(--ink); font-size: .78rem; font-weight: 700; text-decoration: none; text-transform: uppercase; }
+.tag:hover, .tag.active { background: var(--accent); color: #0a0a0a; }
+.table { width: 100%; border-collapse: collapse; background: var(--surface); border: 2px solid var(--ink); box-shadow: 5px 5px 0 var(--ink); }
+.table tr { border-bottom: 2px solid var(--ink); }
+.table tr:last-child { border-bottom: 0; }
+.table td { padding: .95rem 1rem; vertical-align: top; }
+.table .date { width: 8.5rem; color: var(--soft); white-space: nowrap; }
+.table a.title { color: var(--ink); font-weight: 800; text-decoration: none; font-size: 1.02rem; }
+.table a.title:hover { background: var(--accent); color: #0a0a0a; }
+.table .summary { margin: .3rem 0 0; color: var(--soft); font-size: .88rem; }
+.sheet { padding: 2rem; background: var(--surface); border: 2px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); }
+.sheet h1 { margin: 0 0 .5rem; font-size: clamp(1.6rem, 3.5vw, 2.3rem); line-height: 1.15; text-transform: uppercase; }
+.meta { color: var(--soft); font-size: .85rem; margin-bottom: 1.25rem; }
+article.prose img { max-width: 100%; border: 2px solid var(--ink); margin: 1rem 0; }
+article.prose pre { padding: 1rem; background: var(--code-bg); border: 2px solid var(--ink); overflow-x: auto; }
+article.prose a { color: var(--ink); background: var(--accent); padding: 0 .25rem; }
+.post-nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2.5rem; padding-top: 1.25rem; border-top: 2px solid var(--ink); }
+.post-nav a { color: var(--ink); font-weight: 700; text-decoration: none; }
+.post-nav a:hover { background: var(--accent); color: #0a0a0a; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="bar">
+    <a class="brand" href="{{.RootPrefix}}index.html">[{{.SiteTitle}}]</a>
+    <nav class="nav">
+      {{range .Nav}}<a href="{{.URL}}"{{if .Active}} class="active"{{end}}>{{.Label}}</a>{{end}}
+      <a href="{{.RootPrefix}}blog/rss.xml">RSS</a>
+      <button id="theme-toggle" type="button">MODE</button>
+    </nav>
+  </header>
+  {{if eq .Kind "post"}}
+  <div class="sheet">
+    <div class="label">POST // {{.Post.DateStr}}</div>
+    <h1>{{.Post.Title}}</h1>
+    <div class="meta">{{.Post.ReadingMins}} MIN READ</div>
+    {{if .Post.Tags}}<div class="tags">{{range .Post.Tags}}<a class="tag" href="../tags/{{.}}/index.html">#{{.}}</a>{{end}}</div>{{end}}
+    <article class="prose">{{.Post.Body}}</article>
+    {{if or .Post.Prev .Post.Next}}<nav class="post-nav">
+      <div>{{with .Post.Prev}}<a href="../{{.Slug}}/index.html">&larr; {{.Title}}</a>{{end}}</div>
+      <div>{{with .Post.Next}}<a href="../{{.Slug}}/index.html">{{.Title}} &rarr;</a>{{end}}</div>
+    </nav>{{end}}
+  </div>
+  {{else}}
+    <div class="label">{{if eq .Kind "tag"}}TAG // #{{.ActiveTag}}{{else}}INDEX // {{.PageTitle}}{{end}}</div>
+    {{if .Tags}}<div class="tags">{{range .Tags}}<a class="tag{{if eq .Name $.ActiveTag}} active{{end}}" href="{{$.RootPrefix}}blog/tags/{{.Slug}}/index.html">#{{.Name}} ({{.Count}})</a>{{end}}</div>{{end}}
+    <table class="table">
+      {{range .Posts}}<tr>
+        <td class="date">{{.DateStr}}</td>
+        <td>
+          <a class="title" href="{{$.RootPrefix}}blog/{{.Slug}}/index.html">{{.Title}}</a>
+          {{with .Summary}}<p class="summary">{{.}}</p>{{end}}
+        </td>
+      </tr>{{end}}
+    </table>
+  {{end}}
+</div>
+<script>
+document.getElementById("theme-toggle").addEventListener("click", function () {
+  var h = document.documentElement, n = h.dataset.theme === "dark" ? "light" : "dark";
+  h.dataset.theme = n; try { localStorage.setItem("octavo-theme", n); } catch (e) {}
+});
+</script>
+</body>
+</html>

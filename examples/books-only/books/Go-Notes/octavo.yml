@@ -1,0 +1,10 @@
+book:
+  title: "Go Notes"
+  author: "Octavo Sample"
+  description: "Concise notes on Go concurrency and standard library idioms."
+  chapters:
+    - index.md
+    - 01-intro.md
+    - 02-concurrency.md
+format:
+  html: {}

@@ -42,7 +42,21 @@ const FileName = "octavo-library.yml"
 
 type Config struct {
 	Library Settings             `yaml:"library"`
+	Home    HomeSettings         `yaml:"home"`
+	Blog    BlogSettings         `yaml:"blog"`
 	Publish map[string]yaml.Node `yaml:"publish"`
+}
+
+type HomeSettings struct {
+	File          string   `yaml:"file"`           // default: home.md
+	RecentPosts   int      `yaml:"recent-posts"`   // default: 5 (0 hides recent posts)
+	FeaturedBooks []string `yaml:"featured-books"` // optional subset of book folder names
+}
+
+type BlogSettings struct {
+	Dir         string `yaml:"dir"`         // default: blog
+	Title       string `yaml:"title"`       // default: Blog
+	Description string `yaml:"description"` // optional subtitle on /blog/
 }
 
 type Settings struct {
@@ -51,6 +65,7 @@ type Settings struct {
 	BooksDir    string            `yaml:"books-dir"`  // folder holding one subfolder per book
 	OutputDir   string            `yaml:"output-dir"` // the public folder
 	Theme       string            `yaml:"theme"`      // light, dark or auto
+	Style       string            `yaml:"style"`      // visual theme preset (default, minimal, editorial, terminal) or path to a theme folder
 	SiteURL     string            `yaml:"site-url"`   // the site's address, for the sitemap and link previews
 	CSS         config.StringList `yaml:"css"`        // your stylesheets for the portal page
 }
@@ -83,14 +98,15 @@ func Is(dir string) bool {
 	return err == nil
 }
 
-// Load reads octavo-library.yml and finds the books. A library with no books
-// is an error; use Open where an empty library is fine.
+// Load reads octavo-library.yml and finds the books, home page, or blog.
+// A library with no books, no home page, and no blog is an error; use Open
+// where an empty library is fine.
 func Load(dir string) (*Library, error) {
 	l, err := Open(dir)
 	if err != nil {
 		return nil, err
 	}
-	if len(l.Books) == 0 {
+	if len(l.Books) == 0 && !l.HasHome() && !l.HasBlog() {
 		return nil, fmt.Errorf("no books in %s yet; add one with \"octavo add <Name>\"", l.rel(l.BooksDir()))
 	}
 	return l, nil
@@ -107,9 +123,22 @@ func Open(dir string) (*Library, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := Config{Library: Settings{Title: "Books", BooksDir: "books", OutputDir: "public", Theme: "auto"}}
+	c := Config{
+		Library: Settings{Title: "Books", BooksDir: "books", OutputDir: "public", Theme: "auto"},
+		Home:    HomeSettings{File: "home.md", RecentPosts: 5},
+		Blog:    BlogSettings{Dir: "blog", Title: "Blog"},
+	}
 	if err := yaml.Unmarshal(data, &c); err != nil {
 		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	if c.Home.File == "" {
+		c.Home.File = "home.md"
+	}
+	if c.Blog.Dir == "" {
+		c.Blog.Dir = "blog"
+	}
+	if c.Blog.Title == "" {
+		c.Blog.Title = "Blog"
 	}
 	if u := os.Getenv("OCTAVO_SITE_URL"); u != "" {
 		c.Library.SiteURL = u
@@ -125,7 +154,9 @@ func Open(dir string) (*Library, error) {
 	l := &Library{Dir: abs, Config: &c, drafts: map[string]bool{}, facts: map[string]bookFacts{}}
 	entries, err := os.ReadDir(l.BooksDir())
 	if err != nil {
-		return nil, fmt.Errorf("books folder: %w", err)
+		if !os.IsNotExist(err) || (!l.HasHome() && !l.HasBlog()) {
+			return nil, fmt.Errorf("books folder: %w", err)
+		}
 	}
 	for _, e := range entries {
 		bookDir := filepath.Join(l.BooksDir(), e.Name())
@@ -157,6 +188,20 @@ func (l *Library) Find(name string) (string, bool) {
 
 func (l *Library) BooksDir() string  { return l.abs(l.Config.Library.BooksDir) }
 func (l *Library) PublicDir() string { return l.abs(l.Config.Library.OutputDir) }
+func (l *Library) HomeFile() string  { return l.abs(l.Config.Home.File) }
+func (l *Library) BlogDir() string   { return l.abs(l.Config.Blog.Dir) }
+
+// HasHome reports whether the library has a home.md landing page.
+func (l *Library) HasHome() bool {
+	info, err := os.Stat(l.HomeFile())
+	return err == nil && !info.IsDir()
+}
+
+// HasBlog reports whether the library has a blog/ folder.
+func (l *Library) HasBlog() bool {
+	info, err := os.Stat(l.BlogDir())
+	return err == nil && info.IsDir()
+}
 
 func (l *Library) abs(p string) string {
 	if filepath.IsAbs(p) {
@@ -209,13 +254,17 @@ type BookResult struct {
 
 // Result says what a build did.
 type Result struct {
-	Built    []string
-	Failed   []string
-	Drafts   []string // draft books left out of this build
-	Public   string
-	Changed  []string // files written in the public folder, relative to it (Direct builds only)
-	Books    []BookResult
-	Duration time.Duration
+	Built      []string
+	Failed     []string
+	Drafts     []string // draft books left out of this build
+	Posts      int      // blog posts built
+	DraftPosts int      // draft blog posts skipped
+	HasHome    bool
+	HasBlog    bool
+	Public     string
+	Changed    []string // files written in the public folder, relative to it (Direct builds only)
+	Books      []BookResult
+	Duration   time.Duration
 }
 
 // Build renders books and refreshes the portal. A full build empties the
@@ -257,7 +306,7 @@ func (l *Library) Build(opts BuildOptions) (Result, error) {
 			}
 			names = append(names, name)
 		}
-		if len(names) == 0 {
+		if len(names) == 0 && !l.HasHome() && !l.HasBlog() {
 			return res, fmt.Errorf("nothing to build: every book is a draft (%s); add --drafts to build them", strings.Join(res.Drafts, ", "))
 		}
 	}
@@ -361,13 +410,62 @@ func (l *Library) Build(opts BuildOptions) (Result, error) {
 			res.Built = append(res.Built, name)
 		}
 	}
-	rep.SetStatus("portal & sitemap")
-	portalChanged, err := l.writePortal(public, opts.LiveReload, opts.Drafts)
+	res.HasHome = l.HasHome()
+	res.HasBlog = l.HasBlog()
+
+	th, err := l.loadTheme()
 	if err != nil {
 		return res, err
 	}
-	if portalChanged {
-		res.Changed = append(res.Changed, "index.html")
+	if err := th.copyAssets(public); err != nil {
+		return res, err
+	}
+
+	var posts []Post
+	if l.HasBlog() {
+		rep.SetStatus("blog")
+		var draftPosts int
+		posts, draftPosts, err = l.LoadPosts(opts.Drafts)
+		if err != nil {
+			return res, fmt.Errorf("blog: %w", err)
+		}
+		res.Posts = len(posts)
+		res.DraftPosts = draftPosts
+		blogChanged, err := l.writeBlog(public, posts, th, opts.LiveReload)
+		if err != nil {
+			return res, fmt.Errorf("blog: %w", err)
+		}
+		res.Changed = append(res.Changed, blogChanged...)
+	}
+
+	rep.SetStatus("portal & sitemap")
+	if len(l.Books) > 0 {
+		portalChanged, portalRel, err := l.writePortal(public, th, opts.LiveReload, opts.Drafts)
+		if err != nil {
+			return res, err
+		}
+		if portalChanged {
+			res.Changed = append(res.Changed, portalRel)
+		}
+	}
+	if l.HasHome() {
+		homeChanged, err := l.writeHome(public, posts, th, opts.LiveReload, opts.Drafts)
+		if err != nil {
+			return res, fmt.Errorf("home: %w", err)
+		}
+		if homeChanged {
+			res.Changed = append(res.Changed, "index.html")
+		}
+	} else if len(l.Books) == 0 && l.HasBlog() {
+		// Blog-only site without home.md: redirect / to /blog/index.html.
+		redir := []byte("<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0; url=blog/index.html\"><title>Redirecting</title><p><a href=\"blog/index.html\">Continue to blog</a></p>\n")
+		file := filepath.Join(public, "index.html")
+		if old, err := os.ReadFile(file); err != nil || !bytes.Equal(old, redir) {
+			if err := fsutil.WriteFile(file, redir); err != nil {
+				return res, err
+			}
+			res.Changed = append(res.Changed, "index.html")
+		}
 	}
 	extras, err := l.writeSiteFiles(public)
 	if err != nil {
@@ -487,18 +585,20 @@ func (l *Library) writeSiteFiles(public string) ([]string, error) {
 	if u := l.Config.Library.SiteURL; u != "" {
 		u = strings.TrimSuffix(u, "/") + "/"
 		pages := []string{"index.html"}
-		err := filepath.WalkDir(filepath.Join(public, "html"), func(p string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
+		for _, sub := range []string{"books", "blog", "html"} {
+			err := filepath.WalkDir(filepath.Join(public, sub), func(p string, d fs.DirEntry, err error) error {
+				if err != nil {
+					return err
+				}
+				if !d.IsDir() && filepath.Ext(p) == ".html" && d.Name() != "404.html" && !html.IsRedirect(p) {
+					rel, _ := filepath.Rel(public, p)
+					pages = append(pages, filepath.ToSlash(rel))
+				}
+				return nil
+			})
+			if err != nil && !os.IsNotExist(err) {
+				return nil, err
 			}
-			if !d.IsDir() && filepath.Ext(p) == ".html" && d.Name() != "404.html" && !html.IsRedirect(p) {
-				rel, _ := filepath.Rel(public, p)
-				pages = append(pages, filepath.ToSlash(rel))
-			}
-			return nil
-		})
-		if err != nil && !os.IsNotExist(err) {
-			return nil, err
 		}
 		files["sitemap.xml"] = html.Sitemap(u, pages)
 	}

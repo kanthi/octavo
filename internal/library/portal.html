@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="light" data-style="{{.StyleName}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -46,6 +46,11 @@ html { color-scheme: light; }
 html[data-theme="dark"] { color-scheme: dark; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.5 var(--font-ui); }
 .page { max-width: 70rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-bottom: 1.25rem; margin-bottom: 2rem; border-bottom: 1px solid var(--border); }
+.brand { font: 600 1.1rem/1.2 var(--font-title); color: var(--text); text-decoration: none; }
+.nav { display: flex; align-items: center; gap: 1.25rem; }
+.nav a { color: var(--text-soft); text-decoration: none; font-size: .92rem; font-weight: 500; }
+.nav a:hover, .nav a.active { color: var(--accent); }
 header { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1rem 2rem; margin-bottom: 2rem; }
 .intro { flex: 1; min-width: 16rem; }
 h1 { margin: 0; font: 600 2.4rem/1.15 var(--font-title); letter-spacing: -.015em; }
@@ -73,12 +78,19 @@ h1 { margin: 0; font: 600 2.4rem/1.15 var(--font-title); letter-spacing: -.015em
 .formats a { padding: .22rem .7rem; border-radius: 1rem; background: var(--pill); color: var(--ink); font-size: .78rem; font-weight: 600; text-decoration: none; transition: background .15s; }
 .formats a:hover, .formats a:focus-visible { background: var(--hover); color: #fff; }
 #empty { color: var(--text-soft); }
+{{.ThemeCSS}}
 </style>
 {{range .Stylesheets}}<link rel="stylesheet" href="{{.}}">
 {{end}}</head>
 <body>
 <div class="page">
-  <header>
+  {{if .Nav}}<div class="topbar">
+    <a class="brand" href="{{.RootPrefix}}index.html">{{.Title}}</a>
+    <nav class="nav">
+      {{range .Nav}}<a href="{{.URL}}"{{if .Active}} class="active"{{end}}>{{.Label}}</a>{{end}}
+    </nav>
+  </div>
+  {{end}}<header>
     <div class="intro">
       <h1>{{.Title}}</h1>
       {{with .Description}}<p>{{.}}</p>{{end}}

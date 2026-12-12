@@ -1,0 +1,6 @@
+library:
+  title: "Books Only Library"
+  description: "A classic Octavo library with books only — portal lives at /."
+  books-dir: books
+  output-dir: public
+  theme: auto

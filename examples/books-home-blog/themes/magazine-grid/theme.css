@@ -1,0 +1,12 @@
+/* Magazine-grid theme CSS (applies to Blog & Books portal as well) */
+:root {
+  --bg: #faf7f2; --surface: #ffffff; --text: #1c1917; --text-soft: #57534e; --border: #d6d3d1; --accent: #b91c1c; --code-bg: #f0ece4;
+  --font-ui: "Literata", Georgia, serif;
+  --font-title: "Literata", Georgia, serif;
+}
+[data-theme="dark"] {
+  --bg: #141210; --surface: #1c1917; --text: #f5f5f4; --text-soft: #a8a29e; --border: #292524; --accent: #f87171; --code-bg: #26221e;
+}
+.topbar { border-bottom: 3px double var(--text); }
+.post-card { border-radius: 0; border-top: 3px solid var(--accent); }
+.tag { border-radius: 0; text-transform: uppercase; letter-spacing: .06em; font-size: .72rem; }

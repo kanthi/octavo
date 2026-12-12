@@ -42,6 +42,10 @@ type portal struct {
 	Settings
 	Books       []card
 	Stylesheets []string
+	Nav         []NavItem
+	RootPrefix  string
+	StyleName   string
+	ThemeCSS    template.CSS
 	LiveReload  bool
 	FontFaces   template.CSS // @font-face rules for the title font
 }
@@ -169,16 +173,10 @@ func colours(names []string) map[string]colour {
 	return out
 }
 
-// writePortal writes public/index.html. It lists every book of the library
-// that has a copy in the public folder, whether or not this run built it.
-// Drafts are listed only when drafts is true. It reports whether the page
-// changed.
-func (l *Library) writePortal(public string, liveReload, drafts bool) (bool, error) {
-	p := portal{Settings: l.Config.Library, LiveReload: liveReload, FontFaces: template.CSS(fonts.CSS("assets/fonts/", titleFont))}
-	if err := writeFonts(filepath.Join(public, "assets", "fonts")); err != nil {
-		return false, err
-	}
+// buildBookCards builds the portal cards for every book with a copy in public.
+func (l *Library) buildBookCards(public, rootPrefix string, drafts bool) []card {
 	colour := colours(l.Books)
+	var cards []card
 	for _, name := range l.Books {
 		if l.Draft(name) && !drafts {
 			continue
@@ -186,11 +184,11 @@ func (l *Library) writePortal(public string, liveReload, drafts bool) (bool, err
 		var read string
 		var downloads []download
 		if _, err := os.Stat(filepath.Join(public, "html", name, "index.html")); err == nil {
-			read = "html/" + name + "/index.html"
+			read = rootPrefix + "html/" + name + "/index.html"
 		}
 		for _, kind := range Downloads {
 			if _, err := os.Stat(filepath.Join(public, kind, name+"."+kind)); err == nil {
-				downloads = append(downloads, download{strings.ToUpper(kind), kind + "/" + name + "." + kind})
+				downloads = append(downloads, download{strings.ToUpper(kind), rootPrefix + kind + "/" + name + "." + kind})
 			}
 		}
 		if read == "" && len(downloads) == 0 {
@@ -213,25 +211,47 @@ func (l *Library) writePortal(public string, liveReload, drafts bool) (bool, err
 			c.URL = downloads[0].URL
 		}
 		c.Search = strings.ToLower(strings.Join([]string{name, c.Title, c.Description, c.Author}, " "))
-		p.Books = append(p.Books, c)
+		cards = append(cards, c)
 	}
-	for _, css := range l.Config.Library.CSS {
-		rel := filepath.ToSlash(css)
-		if !filepath.IsLocal(css) {
-			continue
-		}
-		if err := fsutil.CopyFile(filepath.Join(l.Dir, css), filepath.Join(public, "assets", filepath.FromSlash(rel))); err != nil {
-			return false, err
-		}
-		p.Stylesheets = append(p.Stylesheets, "assets/"+rel)
+	return cards
+}
+
+// writePortal writes public/index.html (or public/books/index.html when home.md
+// is present). It lists every book of the library that has a copy in the public
+// folder, whether or not this run built it. Drafts are listed only when drafts
+// is true. It reports whether the page changed and its path relative to public.
+func (l *Library) writePortal(public string, th *Theme, liveReload, drafts bool) (bool, string, error) {
+	relPath := "index.html"
+	rootPrefix := ""
+	if l.HasHome() {
+		relPath = "books/index.html"
+		rootPrefix = "../"
+	}
+	if err := writeFonts(filepath.Join(public, "assets", "fonts")); err != nil {
+		return false, relPath, err
+	}
+	styles, err := l.copyStylesheets(public, rootPrefix)
+	if err != nil {
+		return false, relPath, err
+	}
+	p := portal{
+		Settings:    l.Config.Library,
+		Books:       l.buildBookCards(public, rootPrefix, drafts),
+		Stylesheets: styles,
+		Nav:         l.siteNav(rootPrefix, "books"),
+		RootPrefix:  rootPrefix,
+		StyleName:   th.Name,
+		ThemeCSS:    th.CSS,
+		LiveReload:  liveReload,
+		FontFaces:   template.CSS(fonts.CSS(rootPrefix+"assets/fonts/", titleFont)),
 	}
 	var out bytes.Buffer
-	if err := portalTemplate.Execute(&out, p); err != nil {
-		return false, err
+	if err := th.Portal.Execute(&out, p); err != nil {
+		return false, relPath, err
 	}
-	file := filepath.Join(public, "index.html")
+	file := filepath.Join(public, filepath.FromSlash(relPath))
 	if old, err := os.ReadFile(file); err == nil && bytes.Equal(old, out.Bytes()) {
-		return false, nil
+		return false, relPath, nil
 	}
-	return true, fsutil.WriteFile(file, out.Bytes())
+	return true, relPath, fsutil.WriteFile(file, out.Bytes())
 }

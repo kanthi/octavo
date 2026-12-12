@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-style="sidebar-studio">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.SiteTitle}}</title>
+{{with .Description}}<meta name="description" content="{{.}}">
+{{end}}<script>
+(function () {
+  var t = "{{.Theme}}";
+  try { t = localStorage.getItem("octavo-theme") || t; } catch (e) {}
+  if (t === "auto") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+<style>
+{{.FontFaces}}
+:root {
+  --bg: #f8fafc; --rail: #0f172a; --rail-text: #e2e8f0; --rail-soft: #94a3b8;
+  --surface: #ffffff; --text: #0f172a; --text-soft: #475569; --border: #e2e8f0; --accent: #6366f1;
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-title: "Literata", Georgia, serif;
+}
+[data-theme="dark"] {
+  --bg: #0b1120; --rail: #020617; --rail-text: #f1f5f9; --rail-soft: #64748b;
+  --surface: #111827; --text: #f1f5f9; --text-soft: #94a3b8; --border: #1e293b; --accent: #818cf8;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.65 var(--font-ui); }
+.shell { display: grid; grid-template-columns: 16rem 1fr; min-height: 100vh; }
+aside.rail { position: sticky; top: 0; height: 100vh; padding: 2.25rem 1.5rem; background: var(--rail); color: var(--rail-text); display: flex; flex-direction: column; gap: 1.5rem; }
+.brand { font: 700 1.35rem/1.2 var(--font-title); color: #fff; text-decoration: none; }
+.tagline { margin: 0; font-size: .88rem; color: var(--rail-soft); line-height: 1.5; }
+.rail-nav { display: flex; flex-direction: column; gap: .35rem; }
+.rail-nav a { padding: .55rem .8rem; border-radius: .5rem; color: var(--rail-text); text-decoration: none; font-size: .92rem; font-weight: 500; }
+.rail-nav a:hover, .rail-nav a.active { background: rgba(99,102,241,.22); color: #fff; }
+.rail-foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+#theme-toggle { padding: .4rem .75rem; border: 1px solid rgba(255,255,255,.15); border-radius: .45rem; background: transparent; color: var(--rail-text); cursor: pointer; font: .82rem var(--font-ui); }
+main { padding: 3rem clamp(1.5rem, 5vw, 4rem) 5rem; max-width: 64rem; }
+.hero { padding-bottom: 2.5rem; border-bottom: 1px solid var(--border); }
+.hero h1 { margin: 0 0 1rem; font: 600 clamp(2rem, 4vw, 2.8rem)/1.12 var(--font-title); letter-spacing: -.02em; }
+.prose { max-width: 44rem; font-size: 1.05rem; color: var(--text-soft); }
+.prose a { color: var(--accent); }
+.section { margin-top: 2.75rem; }
+.section-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 1.25rem; }
+.section-head h2 { margin: 0; font: 600 1.25rem/1.2 var(--font-ui); text-transform: uppercase; letter-spacing: .06em; font-size: .85rem; color: var(--text-soft); }
+.section-head a { font-size: .88rem; color: var(--accent); text-decoration: none; font-weight: 600; }
+.post-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1.15rem; list-style: none; padding: 0; margin: 0; }
+.post-tile { padding: 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: .85rem; display: flex; flex-direction: column; gap: .45rem; }
+.post-tile a { font: 600 1.15rem/1.3 var(--font-title); color: var(--text); text-decoration: none; }
+.post-tile a:hover { color: var(--accent); }
+.post-tile time { font-size: .8rem; color: var(--text-soft); }
+.post-tile p { margin: 0; font-size: .9rem; color: var(--text-soft); }
+.book-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 1.15rem; list-style: none; padding: 0; margin: 0; }
+.book-tile { padding: 1.25rem; background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: .65rem; text-decoration: none; color: inherit; display: block; }
+.book-tile h3 { margin: 0 0 .25rem; font: 600 1.2rem/1.2 var(--font-title); }
+.book-tile p { margin: 0; font-size: .85rem; color: var(--text-soft); }
+@media (max-width: 780px) {
+  .shell { grid-template-columns: 1fr; }
+  aside.rail { position: static; height: auto; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <div>
+      <a class="brand" href="index.html">{{.SiteTitle}}</a>
+      {{with .Description}}<p class="tagline">{{.}}</p>{{end}}
+    </div>
+    <nav class="rail-nav">
+      {{range .Nav}}<a href="{{.URL}}"{{if .Active}} class="active"{{end}}>{{.Label}}</a>{{end}}
+      {{if .HasBlog}}<a href="blog/rss.xml">RSS Feed</a>{{end}}
+    </nav>
+    <div class="rail-foot">
+      <button id="theme-toggle" type="button">Toggle Theme</button>
+    </div>
+  </aside>
+  <main>
+    <section class="hero">
+      <h1>{{.PageTitle}}</h1>
+      <div class="prose">{{.Body}}</div>
+    </section>
+    {{if .RecentPosts}}<section class="section">
+      <div class="section-head"><h2>Latest Writing</h2><a href="blog/index.html">View all &rarr;</a></div>
+      <ul class="post-grid">
+        {{range .RecentPosts}}<li class="post-tile">
+          {{with .DateStr}}<time>{{.}}</time>{{end}}
+          <a href="blog/{{.Slug}}/index.html">{{.Title}}</a>
+          {{with .Summary}}<p>{{.}}</p>{{end}}
+        </li>{{end}}
+      </ul>
+    </section>{{end}}
+    {{if .Books}}<section class="section">
+      <div class="section-head"><h2>Books</h2>{{if .HasMore}}<a href="books/index.html">All books &rarr;</a>{{end}}</div>
+      <div class="book-grid">
+        {{range .Books}}<a class="book-tile" href="{{.URL}}">
+          <h3>{{.Title}}</h3>
+          <p>{{.Chapters}} {{if eq .Chapters 1}}chapter{{else}}chapters{{end}}{{with .Author}} · {{.}}{{end}}</p>
+        </a>{{end}}
+      </div>
+    </section>{{end}}
+  </main>
+</div>
+<script>
+document.getElementById("theme-toggle").addEventListener("click", function () {
+  var h = document.documentElement, n = h.dataset.theme === "dark" ? "light" : "dark";
+  h.dataset.theme = n; try { localStorage.setItem("octavo-theme", n); } catch (e) {}
+});
+</script>
+</body>
+</html>

@@ -143,6 +143,9 @@ func parse(fs *flag.FlagSet, args []string, stderr io.Writer) ([]string, error) 
 }
 
 func cmdNew(args []string, stdout, stderr io.Writer) error {
+	if len(args) > 0 && args[0] == "post" {
+		return cmdNewPost(args[1:], stdout, stderr)
+	}
 	fs := flag.NewFlagSet("new", flag.ContinueOnError)
 	lib := fs.Bool("library", false, "create a library for several books")
 	books := fs.String("books", "", "with --library: comma-separated names of books to create in it")
@@ -194,6 +197,46 @@ func cmdNew(args []string, stdout, stderr io.Writer) error {
 		next = ""
 	}
 	fmt.Fprintf(stdout, "\nNext:\n  cd %s\n%s  octavo preview\n", dir, next)
+	return nil
+}
+
+func cmdNewPost(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("new post", flag.ContinueOnError)
+	dir := fs.String("dir", ".", "the library folder")
+	pos, err := parse(fs, args, stderr)
+	if err != nil {
+		return err
+	}
+	if len(pos) == 0 {
+		return fmt.Errorf("usage: octavo new post [--dir <library>] <Title>")
+	}
+	if !library.Is(*dir) {
+		return fmt.Errorf("%s is not a library (no %s)", *dir, library.FileName)
+	}
+	l, err := library.Open(*dir)
+	if err != nil {
+		return err
+	}
+	title := strings.Join(pos, " ")
+	slug := library.Slugify(title)
+	if slug == "" {
+		return fmt.Errorf("could not derive a slug from %q", title)
+	}
+	today := time.Now().Format("2006-01-02")
+	postDir := filepath.Join(l.BlogDir(), "posts", today+"-"+slug)
+	imgDir := filepath.Join(postDir, "img")
+	indexFile := filepath.Join(postDir, "index.md")
+	if _, err := os.Stat(indexFile); err == nil {
+		return fmt.Errorf("%s already exists", l.Rel(indexFile))
+	}
+	if err := os.MkdirAll(imgDir, 0o755); err != nil {
+		return err
+	}
+	content := fmt.Sprintf("---\ntitle: %q\ndate: %s\ntags: []\nsummary: \"\"\ndraft: false\n---\n\nWrite your post here.\n\n<!-- Place post images in img/ and reference them as ![caption](img/example.png) -->\n", title, today)
+	if err := os.WriteFile(indexFile, []byte(content), 0o644); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Created post %s\n  images folder: %s\n", l.Rel(indexFile), l.Rel(imgDir))
 	return nil
 }
 
@@ -406,6 +449,8 @@ func renderLibrary(dir string, only, formats []string, drafts bool, jobs int, pl
 			Built:      len(res.Built),
 			Failed:     len(res.Failed),
 			Drafts:     len(res.Drafts),
+			Posts:      res.Posts,
+			DraftPosts: res.DraftPosts,
 			Duration:   res.Duration,
 			Portal:     l.Rel(filepath.Join(res.Public, "index.html")),
 			Books:      books,

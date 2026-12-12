@@ -1,0 +1,15 @@
+library:
+  title: "Minimal Blog"
+  description: "A standalone Hugo-style minimal blog built with Octavo (no books required)."
+  output-dir: public
+  theme: auto
+  site-url: "https://blog.example.com"
+
+home:
+  file: home.md
+  recent-posts: 5
+
+blog:
+  dir: blog
+  title: "Blog"
+  description: "Notes, essays, and changelog entries."

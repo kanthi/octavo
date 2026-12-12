@@ -157,6 +157,8 @@ type LibrarySummary struct {
 	Built      int
 	Failed     int
 	Drafts     int
+	Posts      int
+	DraftPosts int
 	Duration   time.Duration
 	Portal     string
 	Books      []LibraryBook
@@ -242,11 +244,19 @@ func PrintLibrarySummary(w io.Writer, s LibrarySummary) {
 		booksStyle = st.fail.Bold(true)
 	}
 
-	meta := []string{
-		booksStyle.Render(fmt.Sprintf("%d/%d books", s.Built, s.TotalBooks)),
+	var meta []string
+	if s.TotalBooks > 0 {
+		meta = append(meta, booksStyle.Render(fmt.Sprintf("%d/%d books", s.Built, s.TotalBooks)))
 	}
 	if totalChapters > 0 {
 		meta = append(meta, st.format.Bold(true).Render(fmt.Sprintf("%s chapters", formatInt(totalChapters))))
+	}
+	if s.Posts > 0 {
+		noun := "posts"
+		if s.Posts == 1 {
+			noun = "post"
+		}
+		meta = append(meta, st.count.Bold(true).Render(fmt.Sprintf("%s %s", formatInt(s.Posts), noun)))
 	}
 	if s.Drafts > 0 {
 		noun := "drafts"
@@ -254,6 +264,13 @@ func PrintLibrarySummary(w io.Writer, s LibrarySummary) {
 			noun = "draft"
 		}
 		meta = append(meta, st.warn.Bold(true).Render(fmt.Sprintf("%d %s skipped", s.Drafts, noun)))
+	}
+	if s.DraftPosts > 0 {
+		noun := "draft posts"
+		if s.DraftPosts == 1 {
+			noun = "draft post"
+		}
+		meta = append(meta, st.warn.Bold(true).Render(fmt.Sprintf("%d %s skipped", s.DraftPosts, noun)))
 	}
 	meta = append(meta, st.stage.Bold(true).Render(formatDuration(s.Duration)))
 

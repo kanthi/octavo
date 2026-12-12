@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-style="brutalist-mono">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Books · {{.Title}}</title>
+<script>
+(function () {
+  var t = "{{.Theme}}";
+  try { t = localStorage.getItem("octavo-theme") || t; } catch (e) {}
+  if (t === "auto") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+<style>
+:root {
+  --bg: #f4f4f0; --surface: #ffffff; --ink: #0a0a0a; --soft: #404040; --accent: #facc15;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+[data-theme="dark"] {
+  --bg: #0a0a0a; --surface: #141414; --ink: #f5f5f5; --soft: #a3a3a3; --accent: #facc15;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 var(--mono); }
+.wrap { max-width: 66rem; margin: 0 auto; padding: 2rem 1.25rem 5rem; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem; background: var(--surface); border: 2px solid var(--ink); box-shadow: 5px 5px 0 var(--ink); margin-bottom: 2.5rem; }
+.brand { font-weight: 800; font-size: 1.1rem; text-transform: uppercase; color: var(--ink); text-decoration: none; }
+.nav { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.nav a, #theme-toggle { padding: .35rem .7rem; border: 2px solid var(--ink); background: var(--surface); color: var(--ink); text-decoration: none; font: 700 .8rem var(--mono); text-transform: uppercase; cursor: pointer; }
+.nav a.active, .nav a:hover, #theme-toggle:hover { background: var(--accent); color: #0a0a0a; }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
+.label { display: inline-block; padding: .2rem .6rem; background: var(--ink); color: var(--bg); font-weight: 800; font-size: .78rem; text-transform: uppercase; letter-spacing: .08em; }
+#filter { height: 2.3rem; width: 15rem; padding: 0 .75rem; border: 2px solid var(--ink); background: var(--surface); color: var(--ink); font: .85rem var(--mono); }
+.books { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 1.25rem; list-style: none; padding: 0; margin: 0; }
+.book-box { display: flex; flex-direction: column; height: 100%; padding: 1.35rem; background: var(--surface); border: 2px solid var(--ink); box-shadow: 5px 5px 0 var(--ink); }
+.book-box:hover { transform: translate(-2px, -2px); box-shadow: 7px 7px 0 var(--ink); }
+.book-box a.open { text-decoration: none; color: inherit; flex: 1; display: flex; flex-direction: column; }
+.book-box h2 { margin: 0 0 .35rem; font-size: 1.2rem; text-transform: uppercase; }
+.book-box .desc { margin: .35rem 0 0; font-size: .85rem; color: var(--soft); }
+.book-box .meta { margin-top: auto; padding-top: .85rem; font-size: .8rem; color: var(--soft); }
+.formats { display: flex; gap: .5rem; margin-top: .85rem; }
+.formats a { padding: .2rem .55rem; border: 2px solid var(--ink); font: 700 .75rem var(--mono); text-transform: uppercase; color: var(--ink); text-decoration: none; }
+.formats a:hover { background: var(--accent); color: #0a0a0a; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="bar">
+    <a class="brand" href="{{.RootPrefix}}index.html">[{{.Title}}]</a>
+    <nav class="nav">
+      {{range .Nav}}<a href="{{.URL}}"{{if .Active}} class="active"{{end}}>{{.Label}}</a>{{end}}
+      <button id="theme-toggle" type="button">MODE</button>
+    </nav>
+  </header>
+  <div class="head">
+    <div class="label">CATALOG // BOOKS</div>
+    <input id="filter" type="search" placeholder="FILTER BOOKS..." aria-label="Filter books" autocomplete="off">
+  </div>
+  <ul class="books">
+    {{range .Books}}<li data-search="{{.Search}}">
+      <div class="book-box">
+        <a class="open" href="{{.URL}}">
+          <h2>{{.Title}}</h2>
+          {{with .Description}}<p class="desc">{{.}}</p>{{end}}
+          <p class="meta">{{.Chapters}} CH{{with .Author}} · {{.}}{{end}}{{with .Updated}} · {{.}}{{end}}</p>
+        </a>
+        {{if .Downloads}}<div class="formats">{{with .Read}}<a href="{{.}}">READ</a>{{end}}{{range .Downloads}}<a href="{{.URL}}" download>{{.Label}}</a>{{end}}</div>{{end}}
+      </div>
+    </li>{{end}}
+  </ul>
+</div>
+<script>
+(function () {
+  var h = document.documentElement;
+  document.getElementById("theme-toggle").addEventListener("click", function () {
+    var n = h.dataset.theme === "dark" ? "light" : "dark";
+    h.dataset.theme = n; try { localStorage.setItem("octavo-theme", n); } catch (e) {}
+  });
+  var filter = document.getElementById("filter"), items = Array.prototype.slice.call(document.querySelectorAll(".books li"));
+  filter.addEventListener("input", function () {
+    var words = filter.value.toLowerCase().split(/\s+/).filter(Boolean);
+    items.forEach(function (it) { it.hidden = !words.every(function (w) { return it.dataset.search.indexOf(w) >= 0; }); });
+  });
+})();
+</script>
+</body>
+</html>

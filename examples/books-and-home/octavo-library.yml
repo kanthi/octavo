@@ -1,0 +1,9 @@
+library:
+  title: "Books & Home"
+  description: "A landing page at / with the books portal at /books/."
+  books-dir: books
+  output-dir: public
+  theme: auto
+
+home:
+  file: home.md

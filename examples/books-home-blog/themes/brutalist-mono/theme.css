@@ -1,0 +1,13 @@
+/* Brutalist-mono theme CSS (applies to Blog & Books portal) */
+:root {
+  --bg: #f4f4f0; --surface: #ffffff; --text: #0a0a0a; --text-soft: #404040; --border: #0a0a0a; --accent: #ca8a04; --code-bg: #e5e5e0;
+  --font-ui: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-title: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+[data-theme="dark"] {
+  --bg: #0a0a0a; --surface: #141414; --text: #f5f5f5; --text-soft: #a3a3a3; --border: #f5f5f5; --accent: #facc15; --code-bg: #1f1f1f;
+}
+.topbar { border-bottom: 2px solid var(--border); }
+.post-card, .card { border: 2px solid var(--border); border-radius: 0; box-shadow: 5px 5px 0 var(--border); }
+.post-card:hover, .card:hover { transform: translate(-2px, -2px); box-shadow: 7px 7px 0 var(--border); }
+.tag, #filter, .rss-link, #theme-toggle { border: 2px solid var(--border); border-radius: 0; }

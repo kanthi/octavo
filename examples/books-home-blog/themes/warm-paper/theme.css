@@ -1,0 +1,27 @@
+/* Custom Octavo theme example: warm-paper
+   Enable in octavo-library.yml with:
+     library:
+       style: themes/warm-paper
+   You can also drop home.html, blog.html, or portal.html in this folder
+   to completely replace the HTML layout of any section. */
+
+:root {
+  --bg: #f8f4ec;
+  --surface: #fffdf9;
+  --text: #221d1a;
+  --text-soft: #6d6159;
+  --border: #e4d9c8;
+  --accent: #b45309;
+  --code-bg: #efe7da;
+}
+[data-theme="dark"] {
+  --bg: #161311;
+  --surface: #201b18;
+  --text: #f3ece2;
+  --text-soft: #a89b8f;
+  --border: #362e29;
+  --accent: #f59e0b;
+  --code-bg: #2a2420;
+}
+.post-card, .post-row { border-radius: .5rem; }
+.topbar { border-bottom-width: 2px; }

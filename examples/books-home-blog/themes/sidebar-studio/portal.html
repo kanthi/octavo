@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-style="sidebar-studio">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Books · {{.Title}}</title>
+{{with .Description}}<meta name="description" content="{{.}}">
+{{end}}<script>
+(function () {
+  var t = "{{.Theme}}";
+  try { t = localStorage.getItem("octavo-theme") || t; } catch (e) {}
+  if (t === "auto") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+<style>
+{{.FontFaces}}
+:root {
+  --bg: #f8fafc; --rail: #0f172a; --rail-text: #e2e8f0; --rail-soft: #94a3b8;
+  --surface: #ffffff; --text: #0f172a; --text-soft: #475569; --border: #e2e8f0; --accent: #6366f1;
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-title: "Literata", Georgia, serif;
+}
+[data-theme="dark"] {
+  --bg: #0b1120; --rail: #020617; --rail-text: #f1f5f9; --rail-soft: #64748b;
+  --surface: #111827; --text: #f1f5f9; --text-soft: #94a3b8; --border: #1e293b; --accent: #818cf8;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.65 var(--font-ui); }
+.shell { display: grid; grid-template-columns: 16rem 1fr; min-height: 100vh; }
+aside.rail { position: sticky; top: 0; height: 100vh; padding: 2.25rem 1.5rem; background: var(--rail); color: var(--rail-text); display: flex; flex-direction: column; gap: 1.5rem; }
+.brand { font: 700 1.35rem/1.2 var(--font-title); color: #fff; text-decoration: none; }
+.tagline { margin: 0; font-size: .88rem; color: var(--rail-soft); line-height: 1.5; }
+.rail-nav { display: flex; flex-direction: column; gap: .35rem; }
+.rail-nav a { padding: .55rem .8rem; border-radius: .5rem; color: var(--rail-text); text-decoration: none; font-size: .92rem; font-weight: 500; }
+.rail-nav a:hover, .rail-nav a.active { background: rgba(99,102,241,.22); color: #fff; }
+#theme-toggle { margin-top: auto; padding: .4rem .75rem; border: 1px solid rgba(255,255,255,.15); border-radius: .45rem; background: transparent; color: var(--rail-text); cursor: pointer; font: .82rem var(--font-ui); }
+main { padding: 3rem clamp(1.5rem, 5vw, 4rem) 5rem; max-width: 64rem; }
+header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; padding-bottom: 1.5rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--border); }
+h1 { margin: 0; font: 600 2.3rem/1.15 var(--font-title); }
+.sub { margin: .4rem 0 0; color: var(--text-soft); font-size: .95rem; }
+#filter { height: 2.4rem; width: 15rem; padding: 0 .85rem; border: 1px solid var(--border); border-radius: .55rem; background: var(--surface); color: var(--text); font: inherit; }
+#count { margin: 0 0 1.25rem; font-size: .88rem; color: var(--text-soft); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1.25rem; list-style: none; padding: 0; margin: 0; }
+.book-card { display: flex; flex-direction: column; height: 100%; padding: 1.35rem; background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: .75rem; transition: transform .15s, border-color .15s; }
+.book-card:hover { transform: translateY(-2px); border-color: var(--accent); }
+.book-card a.open { text-decoration: none; color: inherit; flex: 1; display: flex; flex-direction: column; gap: .35rem; }
+.book-card h2 { margin: 0; font: 600 1.3rem/1.2 var(--font-title); }
+.book-card .author { margin: 0; font-size: .88rem; color: var(--text-soft); font-style: italic; }
+.book-card .desc { margin: .35rem 0 0; font-size: .9rem; color: var(--text-soft); }
+.book-card .meta { margin-top: auto; padding-top: .75rem; font-size: .8rem; color: var(--text-soft); }
+.formats { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .85rem; }
+.formats a { padding: .2rem .65rem; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); color: var(--text); font-size: .78rem; font-weight: 600; text-decoration: none; }
+.formats a:hover { border-color: var(--accent); color: var(--accent); }
+@media (max-width: 780px) { .shell { grid-template-columns: 1fr; } aside.rail { position: static; height: auto; } }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <div>
+      <a class="brand" href="{{.RootPrefix}}index.html">{{.Title}}</a>
+      {{with .Description}}<p class="tagline">{{.}}</p>{{end}}
+    </div>
+    <nav class="rail-nav">
+      {{range .Nav}}<a href="{{.URL}}"{{if .Active}} class="active"{{end}}>{{.Label}}</a>{{end}}
+    </nav>
+    <button id="theme-toggle" type="button">Toggle Theme</button>
+  </aside>
+  <main>
+    <header>
+      <div>
+        <h1>Books</h1>
+        {{with .Description}}<p class="sub">{{.}}</p>{{end}}
+      </div>
+      <input id="filter" type="search" placeholder="Find a book" aria-label="Find a book" autocomplete="off">
+    </header>
+    <p id="count"></p>
+    <ul class="grid">
+      {{range .Books}}<li data-search="{{.Search}}">
+        <div class="book-card">
+          <a class="open" href="{{.URL}}">
+            <h2>{{.Title}}</h2>
+            {{with .Author}}<p class="author">{{.}}</p>{{end}}
+            {{with .Description}}<p class="desc">{{.}}</p>{{end}}
+            <p class="meta">{{.Chapters}} {{if eq .Chapters 1}}chapter{{else}}chapters{{end}}{{with .Updated}} · Updated {{.}}{{end}}</p>
+          </a>
+          {{if .Downloads}}<div class="formats">{{with .Read}}<a href="{{.}}">Read</a>{{end}}{{range .Downloads}}<a href="{{.URL}}" download>{{.Label}}</a>{{end}}</div>{{end}}
+        </div>
+      </li>{{end}}
+    </ul>
+    <p id="empty" hidden style="color:var(--text-soft)">No book matches.</p>
+  </main>
+</div>
+<script>
+(function () {
+  var h = document.documentElement;
+  document.getElementById("theme-toggle").addEventListener("click", function () {
+    var n = h.dataset.theme === "dark" ? "light" : "dark";
+    h.dataset.theme = n; try { localStorage.setItem("octavo-theme", n); } catch (e) {}
+  });
+  var filter = document.getElementById("filter"), count = document.getElementById("count");
+  var items = Array.prototype.slice.call(document.querySelectorAll(".grid li"));
+  function apply() {
+    var words = filter.value.toLowerCase().split(/\s+/).filter(Boolean), shown = 0;
+    items.forEach(function (it) {
+      var m = words.every(function (w) { return it.dataset.search.indexOf(w) >= 0; });
+      it.hidden = !m; if (m) shown++;
+    });
+    count.textContent = shown === items.length ? items.length + (items.length === 1 ? " book" : " books") : shown + " of " + items.length + " books";
+    document.getElementById("empty").hidden = shown > 0;
+  }
+  filter.addEventListener("input", apply); apply();
+})();
+</script>
+</body>
+</html>
