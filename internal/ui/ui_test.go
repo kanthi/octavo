@@ -28,8 +28,8 @@ func TestModelSingleBookView(t *testing.T) {
 			t.Errorf("view %q missing %q", view, want)
 		}
 	}
-	if lines := strings.Count(view, "\n"); lines != 1 {
-		t.Errorf("single-book view should be 1 line, got %d:\n%s", lines, view)
+	if lines := strings.Count(strings.TrimLeft(view, "\n"), "\n"); lines != 1 {
+		t.Errorf("single-book view should have 1 content line, got %d:\n%s", lines, view)
 	}
 
 	next, _ = next.Update(quitMsg{})
@@ -79,6 +79,13 @@ func TestPrintLibrarySummary(t *testing.T) {
 	for _, want := range []string{`Library "My Notes"`, "2/2 books", "603 chapters", "4.2s", "550 ch", "+1 auto-added", "Writing-Kernel-with-AI", "public/index.html"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("summary missing %q:\n%s", want, out)
+		}
+	}
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	lastLine := lines[len(lines)-1]
+	for _, want := range []string{`Library "My Notes"`, "2/2 books", "603 chapters", "4.2s"} {
+		if !strings.Contains(lastLine, want) {
+			t.Errorf("last line %q missing %q:\n%s", lastLine, want, out)
 		}
 	}
 }

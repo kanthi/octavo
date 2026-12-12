@@ -195,32 +195,6 @@ func PrintLibrarySummary(w io.Writer, s LibrarySummary) {
 		}
 	}
 
-	icon := st.ok.Render("✓")
-	if s.Failed > 0 {
-		icon = st.fail.Render("✗")
-	}
-
-	meta := []string{
-		fmt.Sprintf("%d/%d books", s.Built, s.TotalBooks),
-	}
-	if totalChapters > 0 {
-		meta = append(meta, fmt.Sprintf("%s chapters", formatInt(totalChapters)))
-	}
-	if s.Drafts > 0 {
-		noun := "drafts"
-		if s.Drafts == 1 {
-			noun = "draft"
-		}
-		meta = append(meta, st.warn.Render(fmt.Sprintf("%d %s skipped", s.Drafts, noun)))
-	}
-	meta = append(meta, formatDuration(s.Duration))
-
-	fmt.Fprintf(w, "%s %s  %s\n",
-		icon,
-		st.title.Render(fmt.Sprintf("Library %q", s.Title)),
-		st.muted.Render(strings.Join(meta, " · ")),
-	)
-
 	for _, b := range s.Books {
 		padded := fmt.Sprintf("%-*s", nameWidth, b.Name)
 		switch {
@@ -256,6 +230,39 @@ func PrintLibrarySummary(w io.Writer, s LibrarySummary) {
 	if s.Portal != "" {
 		fmt.Fprintf(w, "  %s  %s\n", st.muted.Render("Portal"), st.path.Render(s.Portal))
 	}
+
+	if len(s.Books) > 0 || s.Portal != "" {
+		fmt.Fprintln(w)
+	}
+
+	icon := st.ok.Bold(true).Render("✓")
+	booksStyle := st.ok.Bold(true)
+	if s.Failed > 0 {
+		icon = st.fail.Bold(true).Render("✗")
+		booksStyle = st.fail.Bold(true)
+	}
+
+	meta := []string{
+		booksStyle.Render(fmt.Sprintf("%d/%d books", s.Built, s.TotalBooks)),
+	}
+	if totalChapters > 0 {
+		meta = append(meta, st.format.Bold(true).Render(fmt.Sprintf("%s chapters", formatInt(totalChapters))))
+	}
+	if s.Drafts > 0 {
+		noun := "drafts"
+		if s.Drafts == 1 {
+			noun = "draft"
+		}
+		meta = append(meta, st.warn.Bold(true).Render(fmt.Sprintf("%d %s skipped", s.Drafts, noun)))
+	}
+	meta = append(meta, st.stage.Bold(true).Render(formatDuration(s.Duration)))
+
+	sep := st.muted.Render(" · ")
+	fmt.Fprintf(w, "%s %s  %s\n",
+		icon,
+		st.title.Render(fmt.Sprintf("Library %q", s.Title)),
+		strings.Join(meta, sep),
+	)
 }
 
 // PrintBookSummary writes a compact, pastel-styled single-book build summary.
@@ -477,10 +484,11 @@ func (m model) View() string {
 			parts = append(parts, m.styles.muted.Render("·"), m.styles.stage.Render(m.status))
 		}
 		parts = append(parts, m.styles.muted.Render(elapsed))
-		return strings.Join(parts, " ") + "\n"
+		return "\n\n" + strings.Join(parts, " ") + "\n"
 	}
 
 	var b strings.Builder
+	b.WriteString("\n\n")
 	b.WriteString(m.spinner.View())
 	b.WriteByte(' ')
 	b.WriteString(m.styles.title.Render(m.title))
@@ -499,6 +507,9 @@ func (m model) View() string {
 	b.WriteString("  ")
 	b.WriteString(m.styles.muted.Render(elapsed))
 	b.WriteByte('\n')
+	if len(m.order) > 0 {
+		b.WriteString("\n\n")
+	}
 
 	colWidth := 16
 	for _, id := range m.order {
